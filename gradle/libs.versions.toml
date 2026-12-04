@@ -11,8 +11,11 @@ lifecycleRuntimeKtx = "2.11.0"
 activityCompose = "1.13.0"
 composeBom = "2026.09.00"
 window = "1.5.1"
-# v4.0: Mochi Compose（iOS 式 Compose 组件库，Apache-2.0，Maven Central）
-mochi = "0.3.0"
+# Mio 3.0：改用 Maven Central 公开稳定版 0.9.4（BiliPai 的 SNAPSHOT 与其 Colors API 一致，
+# 但快照需 GitHub Packages 凭据；稳定版无需凭据且同样满足 design-system 的 API 需求）
+miuix = "0.9.4"
+# v3.8: PrismalAGSL 液态玻璃（Compose，MIT；JitPack tag）
+prismal = "v1.0.6"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -31,8 +34,14 @@ androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-te
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-animation = { group = "androidx.compose.animation", name = "animation" }
 androidx-window = { group = "androidx.window", name = "window", version.ref = "window" }
-mochi-compose = { group = "io.github.feice11", name = "mochi-compose", version.ref = "mochi" }
-mochi-icons = { group = "io.github.feice11", name = "mochi-icons", version.ref = "mochi" }
+miuix-ui = { group = "top.yukonga.miuix.kmp", name = "miuix-ui-android", version.ref = "miuix" }
+miuix-preference = { group = "top.yukonga.miuix.kmp", name = "miuix-preference-android", version.ref = "miuix" }
+miuix-blur = { group = "top.yukonga.miuix.kmp", name = "miuix-blur-android", version.ref = "miuix" }
+miuix-shader = { group = "top.yukonga.miuix.kmp", name = "miuix-shader-android", version.ref = "miuix" }
+miuix-squircle = { group = "top.yukonga.miuix.kmp", name = "miuix-squircle-android", version.ref = "miuix" }
+miuix-icons = { group = "top.yukonga.miuix.kmp", name = "miuix-icons-android", version.ref = "miuix" }
+prismal-glass = { group = "com.github.styropyr0", name = "PrismalAGSL", version.ref = "prismal" }
+# Navigation is bundled in :miuix-navigation to retain the video-return patches.
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

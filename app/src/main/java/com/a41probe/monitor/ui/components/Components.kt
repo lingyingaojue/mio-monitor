@@ -80,7 +80,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
 import com.a41probe.monitor.ui.glass.MioChromeInsets
-import com.a41probe.monitor.ui.glass.MioGlassCircle
 import com.a41probe.monitor.ui.glass.MioGlassRole
 import com.a41probe.monitor.ui.glass.MioGlassSurface
 import com.a41probe.monitor.ui.glass.scaledGlassFillAlpha
@@ -88,11 +87,17 @@ import com.a41probe.monitor.ui.glass.TopBarHeight
 import com.a41probe.monitor.ui.glass.mioGlassGloss
 import com.a41probe.monitor.ui.theme.Ink
 import com.a41probe.monitor.ui.theme.Priv
-import ui.feice.mochi.basic.MochiButton
-import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiSwitch
-import ui.feice.mochi.list.MochiListCard
-import ui.feice.mochi.list.MochiListRow
+import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.AppShapes
+import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.components.AppButton
+import com.android.purebilibili.core.ui.components.AppCard
+import com.android.purebilibili.core.ui.components.AppCardShape
+import com.android.purebilibili.core.ui.components.AppPreference
+import com.android.purebilibili.core.ui.components.AppPrimaryButton
+import com.android.purebilibili.core.ui.components.AppSwitchPreference
+import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.AppTextButton
 
 private val CardShape = RoundedCornerShape(18.dp)
 private val TileShape = RoundedCornerShape(12.dp)
@@ -113,7 +118,11 @@ fun ProbeCard(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    MochiListCard(modifier = modifier.fillMaxWidth()) {
+    AppCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = AppCardShape.Semantic(ContainerLevel.Card),
+        onClick = onClick,
+    ) {
         Box(Modifier.fillMaxWidth().padding(16.dp)) { content() }
     }
 }
@@ -187,7 +196,7 @@ fun CardTitle(
     right: @Composable (() -> Unit)? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
+        AppText(
             text = label,
             color = Ink.tx,
             fontSize = 16.sp,
@@ -449,18 +458,24 @@ fun ProbeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    MochiButton(
-        onClick = onClick,
-        modifier = modifier,
-        style = if (accent) MochiButtonStyle.ProminentGlass else MochiButtonStyle.Glass,
-    ) {
-        Text(
-            text,
-            color = if (accent) Color.White else Ink.accent,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-        )
+    if (accent) {
+        AppPrimaryButton(text = text, onClick = onClick, modifier = modifier)
+    } else {
+        AppButton(
+            onClick = onClick,
+            modifier = modifier,
+            shape = AppShapes.container(ContainerLevel.Pill),
+            containerColor = Ink.panel,
+            contentColor = Ink.accent,
+        ) {
+            Text(
+                text,
+                color = Ink.accent,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
     }
 }
 
@@ -480,7 +495,7 @@ fun MioPageHeader(
             .fillMaxWidth()
             .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 6.dp),
     ) {
-        Text(
+        AppText(
             text = title,
             color = Ink.tx,
             fontSize = 32.sp,
@@ -507,7 +522,7 @@ fun MioSectionHeader(
             .padding(top = 10.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        AppText(
             text = title,
             color = Ink.tx2,
             fontSize = 15.sp,
@@ -695,16 +710,12 @@ fun MioSwitchRow(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxWidth()) {
-        MochiListRow(
+        AppSwitchPreference(
             title = title,
             subtitle = subtitle,
-            trailing = {
-                MochiSwitch(
-                    checked = checked,
-                    onCheckedChange = onCheckedChange,
-                    enabled = enabled,
-                )
-            },
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
         )
     }
 }
@@ -719,12 +730,12 @@ fun MioChoiceRow(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxWidth()) {
-        MochiListRow(
+        AppPreference(
             title = title,
             subtitle = subtitle,
             value = value,
-            chevron = onClick != null,
             onClick = onClick,
+            showChevron = onClick != null,
         )
     }
 }
@@ -736,11 +747,12 @@ fun MioSettingRow(
     value: String,
     subtitle: String? = null,
 ) {
-    MochiListRow(
+    AppPreference(
         title = title,
         subtitle = subtitle,
         value = value,
-        chevron = false,
+        onClick = null,
+        showChevron = false,
     )
 }
 
@@ -778,19 +790,29 @@ fun MioPageTopBar(
         progress = 1f,
     ) {
         Box(Modifier.fillMaxSize().padding(top = statusTop, start = 10.dp, end = 10.dp)) {
-            // 返回按钮：Mochi 玻璃圆钮
-            MioGlassCircle(
-                modifier = Modifier.align(Alignment.CenterStart),
-                role = MioGlassRole.CHROME,
-                size = 38.dp,
-                onClick = onBack,
+            // 48dp 触控目标内放 38dp 玻璃圆钮
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(48.dp)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "返回",
-                    tint = Ink.tx,
-                    modifier = Modifier.size(20.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Ink.glassFill.copy(alpha = scaledGlassFillAlpha(0.20f)))
+                        .mioGlassGloss(CircleShape, lightAlpha = 0.5f, sheenAlpha = 0.10f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "返回",
+                        tint = Ink.tx,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             Text(
                 title,

@@ -1,24 +1,5 @@
 # 更新日志
 
-## v4.1.0
-
-- **恢复真正的液态玻璃**：`MioGlassSurface` 接入 Mochi `MochiGlassSurface`/`MochiMaterials`，卡片、顶栏、底栏、弹层不再使用纯色 tint 冒充玻璃；
-- 根节点增加 Mochi backdrop 采样，玻璃表面按背景层实时采样；
-- **按钮统一 Mochi**：主/次按钮改用 `MochiButton` 的玻璃/强调样式，顶栏设置与返回按钮改为 `MioGlassCircle`，引导页跳过改为 Mochi 按钮；
-- **弹层统一 Mochi**：提权说明、明暗模式、添加设备、实验功能确认全部改为 `MochiDialog`；
-- **横向切换统一 Mochi**：立绘大小/触感/界面质感改为 `MochiSegmentedControl`，配色/角色改为 `MochiChipGroup`，插帧/刷新率预设改为 `MochiSegmentedControl`；
-- 移除剩余 Material3 `ModalBottomSheet`、`AlertDialog`、`TextButton`、`OutlinedTextField`；
-- 版本 4.1.0 (470)。
-
-## v4.0.0
-
-- **界面体系迁移到 [mochi-compose](https://github.com/feice11/mochi-compose)**：移除 BiliPai / Miuix / PrismalAGSL / Haze 依赖与搬运源码；
-- 新主题映射：Mio 配色预设 → Mochi 语义色，玻璃档位 → `MochiMaterials`；
-- 底部导航改为 `MochiTabBar`，设置/开关/选择行/按钮改用 `MochiListRow`、`MochiSwitch`、`MochiButton`；
-- 删除 vendored `design-system` / `design-tokens` 与 BiliPai FloatingBottomBar 闭包；
-- 保留全部监控功能、Root/Shizuku、Monster+ 与多语言 README；
-- 版本升至 **4.0.0 (460)**。
-
 ## v3.15.0
 
 - 新增 **Monster+ 模式（Root 专用）**：写入 `Settings.System.game_plus_mode_key`，写入后回读校验，可关闭并恢复默认；

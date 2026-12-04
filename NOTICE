@@ -4,9 +4,10 @@ Copyright (c) 2026 A41 Probe Authors
 本仓库自 Mio 3.0.0 起以 GNU General Public License v3.0（GPL-3.0）分发。
 完整许可文本见仓库根目录 LICENSE。
 
-Mio 4.0 起界面层使用 Apache-2.0 的 mochi-compose（feice11/mochi-compose v0.3.0）
-作为 Compose 设计系统；该库以二进制依赖方式使用，保留其版权与许可声明。
-项目整体仍按 GPL-3.0 发布，以延续既有版本的分发条款。
+原因：Mio 3.0 的界面体系搬运/改编自 BiliPai 项目的 design-tokens 与 design-system
+源码（GPL-3.0）；Mio 3.4 起底部导航栏直接使用 BiliPai 原版 FloatingBottomBar 及其依赖闭包
+（GPL-3.0）。依据 GPL-3.0 的传染性，Mio 作为衍生作品整体以 GPL-3.0 分发。
+被搬运文件保留了原版权与 SPDX 声明，来源与本地改动记录见 design-system/VENDORED.md。
 
 Mio 3.0 之前的历史版本（v2.0.0 及更早）仍以 MIT License 发布，原文如下：
 
@@ -35,9 +36,10 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 
 上游项目与致谢：
-- 上游 Mio / PRTS168：原始监控内核与数据模型（v2.0 基线）。
-- mochi-compose（feice11/mochi-compose，Apache-2.0）：iOS 式 Compose 组件、
-  连续曲率圆角与液态玻璃。
+- BiliPai（jay3-yy/BiliPai，GPL-3.0）：design-tokens / design-system 源码来源，
+  以及整体 Miuix 视觉语言与版式参考。
+- Miuix（compose-miuix-ui/miuix，Apache-2.0）：小米 HyperOS 风 Compose 组件库。
+- Haze（chrisbanes/haze，Apache-2.0）：毛玻璃效果。
 - Jetpack Compose / AndroidX（Apache-2.0）。
 - Shizuku（RikkaApps/Shizuku，Apache-2.0）：免 root 提权通道。
 - 角色「澪」的立绘/表情素材版权归原作者所有，不随本仓库分发；

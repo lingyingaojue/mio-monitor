@@ -19,6 +19,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -82,17 +85,9 @@ import com.a41probe.monitor.ui.components.ScrollAware
 import com.a41probe.monitor.ui.components.rememberAnimatorScale
 import com.a41probe.monitor.ui.components.rememberHaptics
 import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
+import com.a41probe.monitor.ui.glass.MioGlassSheetSurface
 import com.a41probe.monitor.ui.glass.currentGlassCapability
 import com.a41probe.monitor.ui.theme.Ink
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.toPersistentList
-import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.basic.MochiChipGroup
-import ui.feice.mochi.basic.MochiDialog
-import ui.feice.mochi.basic.MochiDialogAction
-import ui.feice.mochi.basic.MochiDialogActionRole
-import ui.feice.mochi.basic.MochiSegmentedControl
-import ui.feice.mochi.list.MochiListRow
 import com.a41probe.monitor.ui.theme.Palette
 import com.a41probe.monitor.ui.theme.Palettes
 import com.a41probe.monitor.ui.theme.ArtworkSize
@@ -101,6 +96,7 @@ import com.a41probe.monitor.ui.theme.SpecialTheme
 import com.a41probe.monitor.ui.theme.Specials
 import com.a41probe.monitor.ui.theme.ThemeConfig
 import com.a41probe.monitor.ui.theme.ThemeMode
+import com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -921,26 +917,67 @@ fun SettingsScreen(
         }
     }
 
-    MochiDialog(
-        visible = showModeSheet,
-        onDismissRequest = { showModeSheet = false },
-        title = "明暗模式",
-        message = "跟随系统时自动响应系统的深色模式设置",
-        actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
-        ),
-    ) {
-        Column {
-            ThemeMode.entries.forEach { themeMode ->
-                MochiListRow(
-                    title = themeMode.label,
-                    checked = themeMode == mode,
-                    onClick = {
-                        mode = themeMode
-                        ThemeConfig.setMode(ctx, themeMode)
-                        showModeSheet = false
-                    },
-                )
+    /* ---------------- 明暗模式选择弹层（Miuix 底部弹层 · 液态玻璃） ---------------- */
+    if (showModeSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showModeSheet = false },
+            containerColor = Color.Transparent,
+            scrimColor = Color.Black.copy(alpha = 0.18f),
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            dragHandle = null,
+        ) {
+            ModalWindowBlurBehindEffect(enabled = cap.realtimeBlur, radius = 28.dp)
+            MioGlassSheetSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 24.dp, bottom = 24.dp),
+                ) {
+                    Text(
+                        "明暗模式",
+                        color = Ink.tx, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "跟随系统时自动响应系统的深色模式设置",
+                        color = Ink.tx2, fontSize = 12.5.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    ThemeMode.entries.forEach { m ->
+                        val selected = m == mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    mode = m
+                                    ThemeConfig.setMode(ctx, m)
+                                    showModeSheet = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                m.label,
+                                color = if (selected) Ink.accent else Ink.tx,
+                                fontSize = 16.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (selected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = "已选",
+                                    tint = Ink.accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -975,7 +1012,7 @@ private fun StatusBadgeRow(
     }
 }
 
-/** 配色预设：MochiChipGroup 横向芯片，圆点表示实际强调色。 */
+/** 配色预设：横排色点 + 选中高亮（沿用 ThemeConfig.set 持久化） */
 @Composable
 private fun PalettePicker(
     selected: Palette,
@@ -989,24 +1026,46 @@ private fun PalettePicker(
             color = Ink.tx2, fontSize = 12.sp, lineHeight = 16.sp,
         )
         Spacer(Modifier.height(10.dp))
-        MochiChipGroup(contentPadding = PaddingValues(0.dp), bleed = 16.dp) {
-            Palettes.ALL.forEach { palette ->
-                MochiChip(
-                    label = palette.label,
-                    selected = palette.id == selected.id,
-                    onClick = { onSelect(palette) },
-                    leadingIcon = {
-                        Box(
-                            Modifier.size(16.dp).clip(CircleShape).background(palette.accent),
-                        )
-                    },
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Palettes.ALL.forEach { p ->
+                val sel = p.id == selected.id
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (sel) Ink.accentSoft else Color.Transparent)
+                        .clickable { onSelect(p) }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(p.accent)
+                            .border(
+                                width = if (sel) 2.dp else 1.dp,
+                                color = if (sel) Ink.tx else Ink.stroke,
+                                shape = CircleShape,
+                            ),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        p.label,
+                        color = if (sel) Ink.tx else Ink.tx3,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
-/** 角色预设：MochiChipGroup 横向芯片，缩略图作为前置图标。 */
+/** 角色预设：整组切换立绘与配色（素材缺失的角色不会出现在这里） */
 @Composable
 private fun CharacterPicker(
     selected: SpecialTheme,
@@ -1020,33 +1079,54 @@ private fun CharacterPicker(
             "整组切换立绘与配色，与上面的配色预设相互独立——先挑角色，再用配色微调",
             color = Ink.tx2, fontSize = 12.sp, lineHeight = 16.sp,
         )
-        Spacer(Modifier.height(10.dp))
-        MochiChipGroup(contentPadding = PaddingValues(0.dp), bleed = 16.dp) {
-            specials.forEach { special ->
-                val thumb = special.thumbRes()
-                MochiChip(
-                    label = special.label,
-                    selected = special.id == selected.id,
-                    onClick = { onSelect(special) },
-                    leadingIcon = if (thumb != 0) {
-                        {
-                            Image(
-                                painter = painterResource(thumb),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(18.dp).clip(CircleShape),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                )
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            specials.forEach { sp ->
+                val sel = sp.id == selected.id
+                val tint = sp.palette?.accent ?: Ink.accent
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (sel) Ink.accentSoft else Ink.panel)
+                        .then(
+                            if (sel) Modifier.border(1.5.dp, tint, RoundedCornerShape(12.dp))
+                            else Modifier
+                        )
+                        .clickable { onSelect(sp) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val th = sp.thumbRes()
+                    if (th != 0) {
+                        Image(
+                            painter = painterResource(th),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(34.dp).clip(CircleShape),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            sp.label, color = Ink.tx, fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(sp.subtitle, color = Ink.tx2, fontSize = 11.sp)
+                    }
+                    if (sel) {
+                        Text(
+                            "当前", color = tint, fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/** 三档分段设置行：使用 MochiSegmentedControl（自带触感与弹性滑块）。 */
+/** 三档分段设置行（液态玻璃 / 触感强度共用）：Miuix 行 + 分段胶囊 */
 @Composable
 private fun SegmentSetting(
     title: String,
@@ -1062,11 +1142,35 @@ private fun SegmentSetting(
         Spacer(Modifier.height(2.dp))
         Text(subtitle, color = Ink.tx2, fontSize = 12.sp, lineHeight = 16.sp)
         Spacer(Modifier.height(10.dp))
-        MochiSegmentedControl(
-            selectedIndex = selectedIndex,
-            onSelect = onSelect,
-            items = labels.toPersistentList(),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            labels.forEachIndexed { idx, label ->
+                val sel = idx == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (sel) Ink.accent else Ink.panel)
+                        .pointerInput(idx) {
+                            detectTapGestures(
+                                onPress = {
+                                    onPressStart?.invoke(idx)
+                                    tryAwaitRelease()
+                                    onPressEnd?.invoke()
+                                },
+                                onTap = { onSelect(idx) },
+                            )
+                        }
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        color = if (sel) Ink.onAccent else Ink.tx2,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
     }
 }

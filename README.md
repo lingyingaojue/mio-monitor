@@ -1,18 +1,12 @@
 <div align="center">
 
-<p align="center">
-  <b>简体中文</b> ·
-  <a href="README.en.md">English</a> ·
-  <a href="README.ja.md">日本語</a>
-</p>
-
 <img src="docs/assets/icon.png" width="112" alt="Mio 澪" />
 
 <h1>Mio 澪</h1>
 
 **实时读懂手机的 CPU、GPU、电池与温度。**
 
-Mio v2.0 的个人改造版 · mochi-compose iOS 式组件与液态玻璃 · Root / Shizuku 双提权通道
+Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku 双提权通道
 
 <br/>
 
@@ -20,14 +14,14 @@ Mio v2.0 的个人改造版 · mochi-compose iOS 式组件与液态玻璃 · Roo
 [![Downloads](https://img.shields.io/github/downloads/lingyingaojue/mio-monitor/total?label=downloads&labelColor=27303D&color=4C8BF5)](https://github.com/lingyingaojue/mio-monitor/releases)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
-![Compose](https://img.shields.io/badge/Compose-Mochi-FF6B6B?logo=jetpackcompose&logoColor=white)
+![Compose](https://img.shields.io/badge/Compose-Miuix-4285F4?logo=jetpackcompose&logoColor=white)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 <a href="docs/screenshots/v315/dashboard.jpg">
     <img src="docs/screenshots/v315/dashboard.jpg" width="300" alt="Mio 澪 仪表盘" />
 </a>
 
-<sub>真机截图 · vivo V2301A · Android 16 · 界面为 v3.15；v4.0 Mochi 截图待更新</sub>
+<sub>真机截图 · vivo V2301A · Android 16 · 未作修饰</sub>
 
 </div>
 
@@ -40,8 +34,8 @@ Mio v2.0 的个人改造版 · mochi-compose iOS 式组件与液态玻璃 · Roo
 
 [![Download latest](https://img.shields.io/badge/下载最新版-GitHub%20Releases-4C8BF5?style=for-the-badge&logo=github)](https://github.com/lingyingaojue/mio-monitor/releases/latest)
 
-- 最新版本：**v4.1.0**（versionCode 470）
-- APK：`Mio-4.1.0-debug.apk`
+- 最新版本：**v4.1.1**（versionCode 471）
+- APK：`Mio-4.1.1-debug.apk`
 - 系统要求：Android 8.0（API 26）及以上
 - **安装前请卸载官方 Mio 或其他签名的 Mio**：本包与官方版同为 `com.a41probe.monitor`，但不使用官方签名，覆盖安装会签名冲突；卸载会清除应用数据。
 
@@ -57,7 +51,7 @@ Mio v2.0 的个人改造版 · mochi-compose iOS 式组件与液态玻璃 · Roo
 - **内存与传感器**：内存 / Swap 明细，加速度计、陀螺仪、磁力计、光线、距离等真实物理量。
 - **局域网双模式**：一台设备作为被监控端通过 mDNS 广播，另一台自动发现并查看实时曲线；不经过外部服务器。
 - **数据导出**：CSV 分 META / RAW / RENDERED 三段，保留内核原始单位与来源路径。
-- **外观**：mochi-compose 的 iOS 式组件、G2 连续曲率圆角与液态玻璃，三种主题与独立角色 / 配色设置，支持关闭玻璃效果。
+- **外观**：BiliPai / Miuix 液态玻璃界面，三种主题与独立角色 / 配色设置，支持关闭玻璃效果。
 
 ## 截图
 
@@ -65,7 +59,7 @@ Mio v2.0 的个人改造版 · mochi-compose iOS 式组件与液态玻璃 · Roo
 |:---:|:---:|
 | <img src="docs/screenshots/v315/root-settings.jpg" width="260" /> | <img src="docs/screenshots/v315/monster-plus.jpg" width="260" /> |
 
-<sub>Monster+ 为 Root 专用实验功能，默认关闭；截图为 v3.15 界面，v4.0 Mochi 迁移后待更新。</sub>
+<sub>Monster+ 为 Root 专用实验功能，默认关闭；具体表现取决于 vivo/iQOO 系统版本。</sub>
 
 ## 权限
 
@@ -124,20 +118,17 @@ powershell -ExecutionPolicy Bypass -File tools/verify-upstream-source.ps1
 - [第三方组件与许可说明](THIRD_PARTY_NOTICES.md)
 - [源码基线说明](docs/UPSTREAM_SOURCE.md)
 
-## 参与贡献
-
-- [贡献指南](CONTRIBUTING.md)
-- [安全问题报告](SECURITY.md)
-- 多语言 README：[English](README.en.md) · [日本語](README.ja.md)
-
 ## 致谢
 
 - 上游 [Mio 澪 / PRTS168](https://github.com/PRTS168/mio-monitor)：原始监控内核与数据体系；
-- [mochi-compose](https://github.com/feice11/mochi-compose)：iOS 式 Compose 组件、连续曲率圆角与液态玻璃（Apache-2.0）；
+- [BiliPai](https://github.com/jay3-yy/BiliPai)：`design-tokens`、`design-system`、`FloatingBottomBar` 等 UI 组件；
+- [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix)：Miuix 组件与 Backdrop 光学链；
+- [PrismalAGSL](https://github.com/styropyr0/PrismalAGSL)：卡片液态玻璃材质；
+- [Haze](https://github.com/chrisbanes/haze)：低版本玻璃降级路径；
 - [Shizuku](https://github.com/RikkaApps/Shizuku)：无 Root 提权通道。
 
 ## 许可
 
-本项目自 v3.0 起以 **GNU General Public License v3.0** 分发，完整文本见 [LICENSE](LICENSE)。Mio 2.0 及更早版本由原作者以 MIT License 发布；第三方组件保留各自版权与许可声明，详见 [NOTICE](NOTICE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本项目自 v3.0 起以 **GNU General Public License v3.0** 分发，完整文本见 [LICENSE](LICENSE)。Mio 2.0 及更早版本由原作者以 MIT License 发布；搬运的 BiliPai 代码保留原始版权与 SPDX 声明，详见 [NOTICE](NOTICE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 本项目与 vivo、iQOO、Mio 原作者均无隶属关系；Monster+ / Root 调校功能可能因系统版本、机型、Root 方案不同而失效，使用前请自行备份并承担风险。

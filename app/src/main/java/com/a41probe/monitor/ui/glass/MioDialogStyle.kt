@@ -1,25 +1,23 @@
 package com.a41probe.monitor.ui.glass
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-
-/** 弹层容器统一不透明度（旧 BiliPai 弹窗视觉的兼容常量）。 */
-const val MioDialogContainerAlpha = 0.92f
-
-/** 底部弹层最小可读填充（旧弹层可读性策略的兼容常量）。 */
-const val MioSheetMinFillAlpha = 0.72f
+import com.a41probe.monitor.ui.theme.Ink
+import com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect
 
 /**
- * 对话框/底部弹层背后的窗口模糊入口。
- * v4.0 起由 Mochi 材质与系统窗口层负责；保留调用点以兼容旧页面。
+ * v3.9：玻璃弹窗的统一可读性参数。
+ *
+ * 弹窗/弹层是文字密集区，不能跟着四档透明度一起变透；这里固定高不透明底色，
+ * 并用窗口模糊把背后的立绘/内容虚化，保证 Ink.tx / Ink.tx2 始终清晰。
  */
-@Composable
-fun MioWindowBlurBehindEffect(enabled: Boolean, radius: Dp = 24.dp) {
-    // Mochi 主题在根节点统一管理材质与系统栏；不需要旧 BiliPai 窗口特效。
-}
+const val MioDialogContainerAlpha: Float = 0.92f
 
+/** 弹层（SHEET）经透明度四档缩放后的最低不透明度，避免极高档看不清文字。 */
+const val MioSheetMinFillAlpha: Float = 0.72f
+
+/** 弹窗背后内容实时模糊（API 31+ 生效，低版本自动 no-op）。 */
 @Composable
 fun MioDialogBackdropBlur() {
-    // 兼容旧弹层调用；Mochi 的 MochiDialog/MochiSheet 自带材质。
+    ModalWindowBlurBehindEffect(enabled = currentGlassCapability().realtimeBlur, radius = 24.dp)
 }

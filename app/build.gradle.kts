@@ -16,8 +16,8 @@ android {
         applicationId = "com.a41probe.monitor"
         minSdk = 26
         targetSdk = 37
-        versionCode = 470
-        versionName = "4.1.0"
+        versionCode = 471
+        versionName = "4.1.1"
     }
 
     buildTypes {
@@ -49,6 +49,10 @@ kotlin {
 }
 
 dependencies {
+    // BiliPai 设计系统（搬运源码，GPLv3）
+    implementation(project(":design-system"))
+    implementation(project(":design-tokens"))
+
     // Compose
     implementation(platform(libs.androidx.compose.bom))
     implementation("androidx.compose.ui:ui")
@@ -69,9 +73,15 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.annotation:annotation:1.9.1")
 
-    // v4.0: Mochi Compose 设计系统（iOS 式组件、连续曲率圆角、AGSL 液态玻璃）
-    implementation(libs.mochi.compose)
-    implementation(libs.mochi.icons)
+    // Miuix（小米 HyperOS 风组件库，Apache-2.0，Maven Central 0.9.4）
+    implementation(libs.miuix.ui)
+    implementation(libs.miuix.preference)
+    implementation(libs.miuix.blur)
+    implementation(libs.miuix.shader)
+    implementation(libs.miuix.squircle)
+    implementation(libs.miuix.icons)
+    // v3.8: PrismalAGSL 卡片液态玻璃（backdrop 采样 + lens 折射 + 色散）
+    implementation(libs.prismal.glass)
 
     // Shizuku（提权通道，行为不变）
     implementation("dev.rikka.shizuku:api:12.2.0")

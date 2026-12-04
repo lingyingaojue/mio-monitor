@@ -56,7 +56,7 @@ import com.a41probe.monitor.ui.components.ScrollAware
 import com.a41probe.monitor.ui.components.SpecialFace
 import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
 import com.a41probe.monitor.ui.theme.Ink
-import ui.feice.mochi.basic.MochiSwitch
+import com.android.purebilibili.core.ui.components.AppSwitch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -132,7 +132,7 @@ fun AgentScreen(
                                 var busy by remember { mutableStateOf(false) }
                                 LaunchedEffect(running) { busy = false }
                                 LaunchedEffect(busy) { if (busy) { delay(2000); busy = false } }
-                                MochiSwitch(
+                                AppSwitch(
                                     checked = running,
                                     onCheckedChange = { v ->
                                         if (!busy && v != running) {
@@ -246,7 +246,7 @@ fun AgentScreen(
                                 title = "锁屏保持连接",
                                 sub = "锁屏后维持 WiFi 与采集（略微增加耗电）",
                                 trailing = {
-                                    MochiSwitch(
+                                    AppSwitch(
                                         checked = keep,
                                         onCheckedChange = { v ->
                                             keep = v
