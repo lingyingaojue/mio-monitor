@@ -36,6 +36,8 @@ import com.a41probe.monitor.ui.components.ScrollAware
 import com.a41probe.monitor.ui.components.tempColor
 import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
 import com.a41probe.monitor.ui.theme.Ink
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
 import kotlin.math.roundToInt
 
 private fun fmt1(v: Double?): String = if (v == null) "–" else ((v * 10).roundToInt() / 10.0).toString()
@@ -180,13 +182,13 @@ fun DashboardScreen(
                         DashPrivChip(rootActive = priv.rootAvailable)
                         Spacer(Modifier.width(8.dp))
                         if (!hasPriv) {
-                            // v20.20(P1-4): 免提权用户主 CTA——去设置授权
-                            Text(
-                                "去授权 ›", color = Ink.accent, fontSize = 11.sp,
-                                modifier = Modifier
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                                    .clickable(onClick = onGoSettings),
-                            )
+                            // 免提权用户主 CTA——去设置授权
+                            MochiButton(
+                                onClick = onGoSettings,
+                                style = MochiButtonStyle.Glass,
+                            ) {
+                                Text("去授权 ›", color = Ink.accent, fontSize = 11.sp)
+                            }
                         } else {
                             Text("近 60s · proc/stat", color = Ink.off, fontSize = 10.5.sp)
                         }

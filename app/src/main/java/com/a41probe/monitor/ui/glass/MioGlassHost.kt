@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import com.a41probe.monitor.ui.components.GlassLevel
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.effect.glass.mochiBackdropSource
 
 /* ============================================================
  * v4.0：玻璃宿主由 Mochi 的材质系统接管。
@@ -52,13 +54,15 @@ fun MioGlassHost(content: @Composable () -> Unit) {
     )
 }
 
-/** 背景层占位：Mochi 材质在组件内部直接采样，不再需要 Haze 源。 */
+/** 背景层：作为 Mochi 材质的采样源（角色立绘 + 环境光）。 */
 @Composable
 fun MioBackdropLayer(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(modifier, content = content)
+    val backdrop = LocalMochiBackdrop.current
+    val m = if (backdrop != null) modifier.mochiBackdropSource(backdrop) else modifier
+    Box(m, content = content)
 }
 
 /** 内容层占位：Mochi 的玻璃组件内部自行管理采样。 */

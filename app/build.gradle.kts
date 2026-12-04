@@ -16,8 +16,8 @@ android {
         applicationId = "com.a41probe.monitor"
         minSdk = 26
         targetSdk = 37
-        versionCode = 460
-        versionName = "4.0.0"
+        versionCode = 470
+        versionName = "4.1.0"
     }
 
     buildTypes {

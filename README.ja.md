@@ -40,8 +40,8 @@ Mio v2.0 の個人改造版 · mochi-compose の iOS 風コンポーネントと
 
 [![Download latest](https://img.shields.io/badge/最新版をダウンロード-GitHub%20Releases-4C8BF5?style=for-the-badge&logo=github)](https://github.com/lingyingaojue/mio-monitor/releases/latest)
 
-- 最新バージョン：**v4.0.0**（versionCode 460）
-- APK：`Mio-4.0.0-debug.apk`
+- 最新バージョン：**v4.1.0**（versionCode 470）
+- APK：`Mio-4.1.0-debug.apk`
 - 対応 OS：Android 8.0（API 26）以上
 - **公式 Mio を先にアンインストールしてください**：同じパッケージ名 `com.a41probe.monitor` ですが署名が異なるため、上書きインストールできません。アンインストールするとアプリデータも削除されます。
 

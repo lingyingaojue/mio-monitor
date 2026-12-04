@@ -60,6 +60,7 @@ import com.a41probe.monitor.ui.glass.DockBottomGap
 import com.a41probe.monitor.ui.glass.DockHorizontalInset
 import com.a41probe.monitor.ui.glass.DockTopGap
 import com.a41probe.monitor.ui.glass.LocalMioGlass
+import com.a41probe.monitor.ui.glass.MioGlassCircle
 import com.a41probe.monitor.ui.glass.MioGlassRole
 import com.a41probe.monitor.ui.glass.MioGlassSurface
 import com.a41probe.monitor.ui.glass.scaledGlassFillAlpha
@@ -185,28 +186,18 @@ fun MioTopBar(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            // 玻璃圆形齿轮（内层玻璃-lite：不再嵌套第二层模糊）
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable(onClick = onSettingsClick),
-                contentAlignment = Alignment.Center,
+            // Mochi 玻璃圆形设置按钮
+            MioGlassCircle(
+                role = MioGlassRole.CHROME,
+                size = 38.dp,
+                onClick = onSettingsClick,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Ink.glassFill.copy(alpha = scaledGlassFillAlpha(0.20f)))
-                        .mioGlassGloss(CircleShape, lightAlpha = 0.5f, sheenAlpha = 0.10f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.Settings,
-                        contentDescription = "设置",
-                        tint = Ink.tx2,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
+                Icon(
+                    Icons.Rounded.Settings,
+                    contentDescription = "设置",
+                    tint = Ink.tx2,
+                    modifier = Modifier.size(21.dp),
+                )
             }
         }
     }

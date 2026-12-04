@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -94,10 +93,11 @@ import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
 import com.a41probe.monitor.ui.glass.MioAmbientBackground
 import com.a41probe.monitor.ui.glass.MioBackdropLayer
 import com.a41probe.monitor.ui.glass.MioChromeContent
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.effect.glass.rememberMochiBackdrop
 import com.a41probe.monitor.ui.glass.MioChromeInsets
 import com.a41probe.monitor.ui.glass.MioGlassHost
 import com.a41probe.monitor.ui.glass.MioGlassRole
-import com.a41probe.monitor.ui.glass.MioGlassSheetSurface
 import com.a41probe.monitor.ui.glass.TopBarHeight
 import com.a41probe.monitor.ui.glass.currentGlassCapability
 import com.a41probe.monitor.ui.screens.AgentScreen
@@ -113,10 +113,13 @@ import com.a41probe.monitor.ui.screens.ThermalScreen
 import com.a41probe.monitor.ui.screens.ToolboxScreen
 import com.a41probe.monitor.ui.theme.ArtworkSize
 import com.a41probe.monitor.ui.theme.Ink
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 import com.a41probe.monitor.ui.theme.MioTheme
 import com.a41probe.monitor.ui.theme.SpecialConfig
 import com.a41probe.monitor.ui.theme.ThemeConfig
-import com.a41probe.monitor.ui.glass.MioWindowBlurBehindEffect
 import kotlinx.coroutines.delay
 
 enum class Screen(val label: String) {
@@ -187,6 +190,7 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
     )) { mutableStateOf(Screen.DASH) }
     var showShizuku by remember { mutableStateOf(false) }
     var remoteKey by rememberSaveable { mutableStateOf("") }
+    val mochiBackdrop = rememberMochiBackdrop()
 
     val appCtx = LocalContext.current
     val mioPrefs = remember {
@@ -263,6 +267,7 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
     }
 
     Box(Modifier.fillMaxSize().background(Ink.bg)) {
+        CompositionLocalProvider(LocalMochiBackdrop provides mochiBackdrop) {
         // 内容层（Haze 源 2）同时包住背景层与各屏内容：
         // 这样顶栏/dock 采样到的是「背景 + 内容」的完整合成，不会因为屏幕透明背景而糊了个空。
         MioChromeContent(Modifier.fillMaxSize()) {
@@ -356,21 +361,19 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
         }
         // 4) 提权说明：玻璃弹层 + 弹窗背后内容模糊（API 31+）
         if (showShizuku) {
-            ModalBottomSheet(
+            MochiDialog(
+                visible = true,
                 onDismissRequest = { showShizuku = false },
-                containerColor = Color.Transparent,
-                scrimColor = Color.Black.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                dragHandle = null,
-            ) {
-                MioWindowBlurBehindEffect(
-                    enabled = capability.realtimeBlur,
-                    radius = 28.dp,
-                )
-                MioGlassSheetSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                ) {
+                title = "权限",
+                actions = persistentListOf(
+                    MochiDialogAction("关闭", MochiDialogActionRole.Cancel) { showShizuku = false },
+                    MochiDialogAction("前往设置页", MochiDialogActionRole.Primary) {
+                        settingsReturn = if (screen in MAIN_TABS) screen else Screen.DASH
+                        screen = Screen.SET
+                        showShizuku = false
+                    },
+                ),
+                content = {
                     PrivGuideSheet(
                         serviceUp = priv.shizukuServiceUp,
                         authorized = priv.shizukuActive,
@@ -381,8 +384,8 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
                             showShizuku = false
                         },
                     )
-                }
-            }
+                },
+            )
         }
 
         // 5) 开屏品牌画面
@@ -464,6 +467,7 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
                     showOnboarding = false
                 },
             )
+        }
         }
     }
 }

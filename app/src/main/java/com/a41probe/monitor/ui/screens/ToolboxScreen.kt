@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,9 +59,13 @@ import com.a41probe.monitor.ui.components.MioSwitchRow
 import com.a41probe.monitor.ui.components.ProbeButton
 import com.a41probe.monitor.ui.components.ScrollAware
 import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
-import com.a41probe.monitor.ui.glass.MioDialogBackdropBlur
-import com.a41probe.monitor.ui.glass.MioDialogContainerAlpha
 import com.a41probe.monitor.ui.theme.Ink
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiSegmentedControl
 
 /**
  * OriginOS 实验调校页（v3.5）：
@@ -337,19 +339,18 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
             onConfirm = { showInterpDialog = false },
             onDismiss = { showInterpDialog = false },
         ) {
-            Column {
-                INTERPOLATION_PRESETS.forEach { preset ->
-                    PresetRow(
-                        label = preset.label,
-                        selected = state.interpolation.fromFps == preset.fromFps &&
-                            state.interpolation.toFps == preset.toFps,
-                        onClick = {
-                            showInterpDialog = false
-                            ToolboxController.setInterpolation(ctx, preset)
-                        },
-                    )
-                }
-            }
+            MochiSegmentedControl(
+                selectedIndex = INTERPOLATION_PRESETS.indexOfFirst { preset ->
+                    state.interpolation.fromFps == preset.fromFps &&
+                        state.interpolation.toFps == preset.toFps
+                }.coerceAtLeast(0),
+                onSelect = { index ->
+                    showInterpDialog = false
+                    ToolboxController.setInterpolation(ctx, INTERPOLATION_PRESETS[index])
+                },
+                items = INTERPOLATION_PRESETS.map { it.label }.toPersistentList(),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 
@@ -360,18 +361,15 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
             onConfirm = { showRefreshDialog = false },
             onDismiss = { showRefreshDialog = false },
         ) {
-            Column {
-                state.refreshTargets.forEach { hz ->
-                    PresetRow(
-                        label = "$hz Hz",
-                        selected = state.refreshTarget == hz,
-                        onClick = {
-                            showRefreshDialog = false
-                            ToolboxController.setRefreshTarget(ctx, hz)
-                        },
-                    )
-                }
-            }
+            MochiSegmentedControl(
+                selectedIndex = state.refreshTargets.indexOf(state.refreshTarget).coerceAtLeast(0),
+                onSelect = { index ->
+                    showRefreshDialog = false
+                    ToolboxController.setRefreshTarget(ctx, state.refreshTargets[index])
+                },
+                items = state.refreshTargets.map { "$it Hz" }.toPersistentList(),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 
@@ -456,44 +454,16 @@ private fun GlassDialog(
     onDismiss: () -> Unit,
     body: @Composable () -> Unit,
 ) {
-    AlertDialog(
+    MochiDialog(
+        visible = true,
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = Ink.glassFill.copy(alpha = MioDialogContainerAlpha),
-        titleContentColor = Ink.tx,
-        textContentColor = Ink.tx2,
-        title = {
-            MioDialogBackdropBlur()
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink.tx)
-        },
-        text = body,
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(confirmText, color = Ink.accent, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", color = Ink.tx2) }
-        },
+        title = title,
+        actions = persistentListOf(
+            MochiDialogAction("取消", MochiDialogActionRole.Cancel) { onDismiss() },
+            MochiDialogAction(confirmText, MochiDialogActionRole.Primary) { onConfirm() },
+        ),
+        content = { body() },
     )
 }
 
-@Composable
-private fun PresetRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label,
-            color = if (selected) Ink.accent else Ink.tx,
-            fontSize = 15.sp,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.weight(1f),
-        )
-        if (selected) Text("✓", color = Ink.accent, fontSize = 15.sp)
-    }
-}
+

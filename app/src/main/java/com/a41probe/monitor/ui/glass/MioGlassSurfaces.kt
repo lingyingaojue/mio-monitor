@@ -21,13 +21,19 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.a41probe.monitor.ui.theme.Ink
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.effect.glass.MochiGlassSurface
+import ui.feice.mochi.theme.MochiGlass
+import ui.feice.mochi.theme.MochiGlassDefaults
+import ui.feice.mochi.theme.MochiTheme
 
 /* ============================================================
- * v4.0：Mio 玻璃表面兼容层。
+ * v4.1：Mio 玻璃表面接入 mochi-compose 的真实材质。
  *
- * 真正的液态玻璃 / 材质回退由 Mochi 的 MochiTheme.materials 决定；
- * 这里保留 Mio 旧调用的表面 API，用语义底色 + 高光边提供稳定的
- * 卡片/壳层容器。旧 Haze / Miuix Backdrop / Prismal 引擎已移除。
+ * - CARD / CHROME / DOCK / SHEET / INDICATOR 分别映射到 Mochi 的
+ *   Regular / bar / control / sheet 材质；
+ * - MochiTheme.materials 为 null（玻璃关闭 / 低版本）时退回纯色表面；
+ * - 旧调用签名保持不变，页面无需感知材质实现。
  * ============================================================ */
 
 @Composable
@@ -42,24 +48,52 @@ fun MioGlassSurface(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val dark = Ink.bg.luminance() < 0.5f
-    val alpha = when (role) {
-        MioGlassRole.CARD -> 0.38f
-        MioGlassRole.CHROME -> 0.72f
-        MioGlassRole.DOCK -> 0.66f
-        MioGlassRole.INDICATOR -> 0.22f
-        MioGlassRole.SHEET -> 0.92f
-    } * strength
-    val fill = if (dark) Ink.panel else Ink.card
+    val materials = MochiTheme.materials
+    val material = when (role) {
+        MioGlassRole.CARD -> if (materials.anyGlass) MochiGlassDefaults.Regular else null
+        MioGlassRole.CHROME, MioGlassRole.DOCK -> materials.bar
+        MioGlassRole.INDICATOR -> materials.control
+        MioGlassRole.SHEET -> materials.sheet
+    }
     val interaction = remember { MutableInteractionSource() }
+    val clickableModifier = if (onClick != null) {
+        Modifier.clickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+        )
+    } else {
+        Modifier
+    }
+    if (material != null) {
+        MochiGlassSurface(
+            modifier = modifier.then(clickableModifier),
+            material = material,
+            backdrop = LocalMochiBackdrop.current,
+            cornerRadius = when (role) {
+                MioGlassRole.CARD -> 16.dp
+                MioGlassRole.CHROME -> 22.dp
+                MioGlassRole.DOCK -> 32.dp
+                MioGlassRole.INDICATOR -> 22.dp
+                MioGlassRole.SHEET -> 32.dp
+            },
+            interactionSource = if (onClick != null) interaction else null,
+            content = content,
+        )
+        return
+    }
+
+    // Mochi 玻璃关闭 / 无背板时的纯色回退。
+    val dark = Ink.bg.luminance() < 0.5f
+    val fill = if (dark) Ink.panel else Ink.card
     var surface = modifier
         .clip(shape)
-        .background(fill.copy(alpha = (alpha * 1.15f).coerceIn(0f, 1f)))
+        .background(fill.copy(alpha = 0.94f))
         .border(
             width = 1.dp,
             brush = Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
+                    Color.White.copy(alpha = if (dark) 0.14f else 0.55f),
                     Color.White.copy(alpha = 0.02f),
                 ),
             ),
@@ -71,13 +105,7 @@ fun MioGlassSurface(
             ambientColor = Color.Black.copy(alpha = 0.16f),
             spotColor = Color.Black.copy(alpha = 0.20f),
         )
-    if (onClick != null) {
-        surface = surface.clickable(
-            interactionSource = interaction,
-            indication = null,
-            onClick = onClick,
-        )
-    }
+        .then(clickableModifier)
     Box(surface, content = content)
 }
 
@@ -152,3 +180,6 @@ fun Modifier.mioGlassGloss(
 
 private fun Color.luminance(): Float =
     (0.2126f * red + 0.7152f * green + 0.0722f * blue)
+
+@Suppress("unused")
+private fun materialOrNull(m: MochiGlass?): MochiGlass? = m

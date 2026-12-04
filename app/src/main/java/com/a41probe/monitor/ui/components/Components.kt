@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
 import com.a41probe.monitor.ui.glass.MioChromeInsets
+import com.a41probe.monitor.ui.glass.MioGlassCircle
 import com.a41probe.monitor.ui.glass.MioGlassRole
 import com.a41probe.monitor.ui.glass.MioGlassSurface
 import com.a41probe.monitor.ui.glass.scaledGlassFillAlpha
@@ -451,7 +452,7 @@ fun ProbeButton(
     MochiButton(
         onClick = onClick,
         modifier = modifier,
-        style = if (accent) MochiButtonStyle.Filled else MochiButtonStyle.Tonal,
+        style = if (accent) MochiButtonStyle.ProminentGlass else MochiButtonStyle.Glass,
     ) {
         Text(
             text,
@@ -777,29 +778,19 @@ fun MioPageTopBar(
         progress = 1f,
     ) {
         Box(Modifier.fillMaxSize().padding(top = statusTop, start = 10.dp, end = 10.dp)) {
-            // 48dp 触控目标内放 38dp 玻璃圆钮
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(48.dp)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
+            // 返回按钮：Mochi 玻璃圆钮
+            MioGlassCircle(
+                modifier = Modifier.align(Alignment.CenterStart),
+                role = MioGlassRole.CHROME,
+                size = 38.dp,
+                onClick = onBack,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Ink.glassFill.copy(alpha = scaledGlassFillAlpha(0.20f)))
-                        .mioGlassGloss(CircleShape, lightAlpha = 0.5f, sheenAlpha = 0.10f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "返回",
-                        tint = Ink.tx,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "返回",
+                    tint = Ink.tx,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Text(
                 title,

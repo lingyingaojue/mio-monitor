@@ -17,9 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,11 +48,13 @@ import com.a41probe.monitor.ui.components.ProbeButton
 import com.a41probe.monitor.ui.components.ScrollAware
 import com.a41probe.monitor.ui.components.SpecialFace
 import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
-import com.a41probe.monitor.ui.glass.MioDialogContainerAlpha
 import com.a41probe.monitor.ui.glass.currentGlassCapability
 import com.a41probe.monitor.ui.theme.Ink
-import com.a41probe.monitor.ui.glass.MioWindowBlurBehindEffect
-import androidx.compose.material3.OutlinedTextField
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiTextField
 
 /* ============================================================
  * 监控端（BiliPai / Miuix 版）：固定返回条 + 扫描状态卡 + 设备分组卡片。
@@ -394,52 +394,38 @@ private fun AddDeviceDialog(
     var port by remember { mutableStateOf("") }
     val cap = currentGlassCapability()
     val dialogShape = RoundedCornerShape(32.dp)
-    AlertDialog(
+    MochiDialog(
+        visible = true,
         onDismissRequest = onDismiss,
-        shape = dialogShape,
-        containerColor = Ink.glassFill.copy(alpha = MioDialogContainerAlpha),
-        titleContentColor = Ink.tx,
-        textContentColor = Ink.tx2,
-        title = {
-            // 弹窗背后内容实时模糊（API 31+；低版本自动 no-op，退回半透明材质）
-            MioWindowBlurBehindEffect(enabled = cap.realtimeBlur, radius = 24.dp)
-            Text(
-                "手动添加设备", fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold, color = Ink.tx,
-            )
-        },
-        text = {
+        title = "手动添加设备",
+        actions = persistentListOf(
+            MochiDialogAction("取消", MochiDialogActionRole.Cancel) { onDismiss() },
+            MochiDialogAction("连接", MochiDialogActionRole.Primary) {
+                val p = port.toIntOrNull() ?: 0
+                if (host.isNotBlank() && p > 0) onConfirm(host.trim(), p)
+            },
+        ),
+        content = {
             Column {
                 Text(
                     "输入被监控端的 IP 与端口（端口见被监控模式「运行状态」）",
                     color = Ink.tx2, fontSize = 12.sp, lineHeight = 16.sp,
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
+                MochiTextField(
                     value = host,
                     onValueChange = { host = it },
-                    label = { Text("IP 地址") },
-                    singleLine = true,
+                    placeholder = "IP 地址",
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                MochiTextField(
                     value = port,
-                    onValueChange = { port = it.filter { c -> c.isDigit() } },
-                    label = { Text("端口") },
-                    singleLine = true,
+                    onValueChange = { port = it.filter { ch -> ch.isDigit() } },
+                    placeholder = "端口",
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val p = port.toIntOrNull() ?: 0
-                if (host.isNotBlank() && p > 0) onConfirm(host.trim(), p)
-            }) {
-                Text("连接", color = Ink.accent, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", color = Ink.tx2) }
         },
     )
 }

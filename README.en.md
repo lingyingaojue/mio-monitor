@@ -40,8 +40,8 @@ Unofficial personal build of Mio v2.0 · mochi-compose iOS-style components and 
 
 [![Download latest](https://img.shields.io/badge/Download%20latest-GitHub%20Releases-4C8BF5?style=for-the-badge&logo=github)](https://github.com/lingyingaojue/mio-monitor/releases/latest)
 
-- Latest version: **v4.0.0** (versionCode 460)
-- APK: `Mio-4.0.0-debug.apk`
+- Latest version: **v4.1.0** (versionCode 470)
+- APK: `Mio-4.1.0-debug.apk`
 - Requirements: Android 8.0 (API 26) or newer
 - **Uninstall the official Mio first**: this build uses the same package name (`com.a41probe.monitor`) but is signed with a different key, so it cannot replace the official app; uninstalling removes app data.
 
