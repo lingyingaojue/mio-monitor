@@ -87,17 +87,11 @@ import com.a41probe.monitor.ui.glass.TopBarHeight
 import com.a41probe.monitor.ui.glass.mioGlassGloss
 import com.a41probe.monitor.ui.theme.Ink
 import com.a41probe.monitor.ui.theme.Priv
-import com.android.purebilibili.core.ui.AppContentColors
-import com.android.purebilibili.core.ui.AppShapes
-import com.android.purebilibili.core.ui.ContainerLevel
-import com.android.purebilibili.core.ui.components.AppButton
-import com.android.purebilibili.core.ui.components.AppCard
-import com.android.purebilibili.core.ui.components.AppCardShape
-import com.android.purebilibili.core.ui.components.AppPreference
-import com.android.purebilibili.core.ui.components.AppPrimaryButton
-import com.android.purebilibili.core.ui.components.AppSwitchPreference
-import com.android.purebilibili.core.ui.components.AppText
-import com.android.purebilibili.core.ui.components.AppTextButton
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListRow
 
 private val CardShape = RoundedCornerShape(18.dp)
 private val TileShape = RoundedCornerShape(12.dp)
@@ -118,11 +112,7 @@ fun ProbeCard(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    AppCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = AppCardShape.Semantic(ContainerLevel.Card),
-        onClick = onClick,
-    ) {
+    MochiListCard(modifier = modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().padding(16.dp)) { content() }
     }
 }
@@ -196,7 +186,7 @@ fun CardTitle(
     right: @Composable (() -> Unit)? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        AppText(
+        Text(
             text = label,
             color = Ink.tx,
             fontSize = 16.sp,
@@ -458,24 +448,18 @@ fun ProbeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (accent) {
-        AppPrimaryButton(text = text, onClick = onClick, modifier = modifier)
-    } else {
-        AppButton(
-            onClick = onClick,
-            modifier = modifier,
-            shape = AppShapes.container(ContainerLevel.Pill),
-            containerColor = Ink.panel,
-            contentColor = Ink.accent,
-        ) {
-            Text(
-                text,
-                color = Ink.accent,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-        }
+    MochiButton(
+        onClick = onClick,
+        modifier = modifier,
+        style = if (accent) MochiButtonStyle.Filled else MochiButtonStyle.Tonal,
+    ) {
+        Text(
+            text,
+            color = if (accent) Color.White else Ink.accent,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
     }
 }
 
@@ -495,7 +479,7 @@ fun MioPageHeader(
             .fillMaxWidth()
             .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 6.dp),
     ) {
-        AppText(
+        Text(
             text = title,
             color = Ink.tx,
             fontSize = 32.sp,
@@ -522,7 +506,7 @@ fun MioSectionHeader(
             .padding(top = 10.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppText(
+        Text(
             text = title,
             color = Ink.tx2,
             fontSize = 15.sp,
@@ -710,12 +694,16 @@ fun MioSwitchRow(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxWidth()) {
-        AppSwitchPreference(
+        MochiListRow(
             title = title,
             subtitle = subtitle,
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
+            trailing = {
+                MochiSwitch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    enabled = enabled,
+                )
+            },
         )
     }
 }
@@ -730,12 +718,12 @@ fun MioChoiceRow(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxWidth()) {
-        AppPreference(
+        MochiListRow(
             title = title,
             subtitle = subtitle,
             value = value,
+            chevron = onClick != null,
             onClick = onClick,
-            showChevron = onClick != null,
         )
     }
 }
@@ -747,12 +735,11 @@ fun MioSettingRow(
     value: String,
     subtitle: String? = null,
 ) {
-    AppPreference(
+    MochiListRow(
         title = title,
         subtitle = subtitle,
         value = value,
-        onClick = null,
-        showChevron = false,
+        chevron = false,
     )
 }
 

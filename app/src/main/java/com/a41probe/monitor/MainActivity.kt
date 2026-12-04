@@ -116,7 +116,7 @@ import com.a41probe.monitor.ui.theme.Ink
 import com.a41probe.monitor.ui.theme.MioTheme
 import com.a41probe.monitor.ui.theme.SpecialConfig
 import com.a41probe.monitor.ui.theme.ThemeConfig
-import com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect
+import com.a41probe.monitor.ui.glass.MioWindowBlurBehindEffect
 import kotlinx.coroutines.delay
 
 enum class Screen(val label: String) {
@@ -363,7 +363,7 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
                 shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
                 dragHandle = null,
             ) {
-                ModalWindowBlurBehindEffect(
+                MioWindowBlurBehindEffect(
                     enabled = capability.realtimeBlur,
                     radius = 28.dp,
                 )

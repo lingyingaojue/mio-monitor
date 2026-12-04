@@ -57,10 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a41probe.monitor.ui.glass.DockBottomGap
-import com.a41probe.monitor.ui.glass.DockHeight
 import com.a41probe.monitor.ui.glass.DockHorizontalInset
 import com.a41probe.monitor.ui.glass.DockTopGap
-import com.a41probe.monitor.ui.glass.LocalMioChromeBackdrop
 import com.a41probe.monitor.ui.glass.LocalMioGlass
 import com.a41probe.monitor.ui.glass.MioGlassRole
 import com.a41probe.monitor.ui.glass.MioGlassSurface
@@ -68,6 +66,11 @@ import com.a41probe.monitor.ui.glass.scaledGlassFillAlpha
 import com.a41probe.monitor.ui.glass.TopBarHeight
 import com.a41probe.monitor.ui.glass.mioGlassGloss
 import com.a41probe.monitor.ui.theme.Ink
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiTabBar
+import ui.feice.mochi.basic.MochiTabBarDefaults
+import ui.feice.mochi.basic.MochiTabItem
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 
 /** 底部导航项：图标 + 文案（BiliPai 底部 dock 的 5 项结构） */
@@ -210,11 +213,8 @@ fun MioTopBar(
 }
 
 /**
- * 底部导航栏（v3.4）：
- *
- *  - API 33+ 且玻璃完整档：**直接渲染 BiliPai 原版 FloatingBottomBar**（见 MioBiliPaiBottomBar，
- *    vendor 自 BiliPai v0.7.8：壳体玻璃 / 液态指示器 / 拖拽选择 / 重力高光全部为原码）；
- *  - 其它情况（API<33、简约/关闭档，或用户在设置里切回 Mio 简版）：Mio 简版 Haze 玻璃 dock。
+ * 底部导航栏（v4.0）：直接使用 mochi-compose 的 MochiTabBar。
+ * BiliPai 原版 FloatingBottomBar 与旧 Mio 简版 dock 已移除。
  */
 @Composable
 fun MioBottomDock(
@@ -224,28 +224,30 @@ fun MioBottomDock(
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
-    val backdrop = LocalMioChromeBackdrop.current
-    if (backdrop != null && BottomBarStyleConfig.current() == BottomBarStyle.BILIPAI) {
-        MioBiliPaiBottomBar(
-            items = items,
-            selectedIndex = selectedIndex,
-            onSelect = onSelect,
-            modifier = modifier,
-        )
-        return
+    val style = BottomBarStyleConfig.current()
+    val mochiItems = remember(items) {
+        items.map { item ->
+            MochiTabItem(
+                label = item.label,
+                selectedIcon = { tint ->
+                    Icon(
+                        item.icon,
+                        contentDescription = item.label,
+                        tint = tint,
+                        modifier = Modifier.size(21.dp),
+                    )
+                },
+                icon = { tint ->
+                    Icon(
+                        item.icon,
+                        contentDescription = item.label,
+                        tint = tint,
+                        modifier = Modifier.size(21.dp),
+                    )
+                },
+            )
+        }.toPersistentList()
     }
-
-    // ---- Mio 简版降级 dock（v3.2 Haze 材质）----
-    val animScale = rememberAnimatorScale()
-    val haptics = rememberHaptics()
-    val pos by animateFloatAsState(
-        targetValue = selectedIndex.coerceIn(0, items.lastIndex).toFloat(),
-        animationSpec = tween(
-            durationMillis = if (animScale > 0f) Motion.indicatorMs else 0,
-            easing = Motion.easing,
-        ),
-        label = "dockIndicator",
-    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -257,96 +259,17 @@ fun MioBottomDock(
                 bottom = DockBottomGap,
             ),
     ) {
-        MioGlassSurface(
-            modifier = Modifier.fillMaxWidth().height(DockHeight),
-            shape = RoundedCornerShape(32.dp),
-            role = MioGlassRole.DOCK,
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                // 选中胶囊：主题色半透明玻璃 + 高光边（降级路径不再叠第二层模糊/形变）
-                val frac = 1f / items.size
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(frac)
-                        .graphicsLayer { translationX = pos * size.width }
-                        .padding(horizontal = 7.dp, vertical = 7.dp)
-                        .clip(RoundedCornerShape(25.dp))
-                        .background(Ink.accent.copy(alpha = 0.20f))
-                        .mioGlassGloss(
-                            RoundedCornerShape(25.dp),
-                            lightAlpha = 0.32f,
-                            sheenAlpha = 0.10f,
-                        ),
-                )
-                Row(Modifier.fillMaxSize()) {
-                    items.forEachIndexed { i, item ->
-                        val active = i == selectedIndex
-                        val interaction = remember { MutableInteractionSource() }
-                        val pressed by interaction.collectIsPressedAsState()
-                        val itemScale by animateFloatAsState(
-                            targetValue = if (pressed) 0.92f else 1f,
-                            animationSpec = tween(
-                                durationMillis = if (pressed) 90 else 170,
-                                easing = Motion.easing,
-                            ),
-                            label = "dockItemScale",
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .graphicsLayer {
-                                    scaleX = itemScale
-                                    scaleY = itemScale
-                                }
-                                .clickable(
-                                    interactionSource = interaction,
-                                    indication = null,
-                                ) {
-                                    if (i != selectedIndex) haptics.tick()
-                                    onSelect(i)
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    item.icon,
-                                    contentDescription = null,
-                                    tint = Color.Black.copy(alpha = if (active) 0.22f else 0.14f),
-                                    modifier = Modifier
-                                        .size(21.dp)
-                                        .graphicsLayer { translationY = 0.7.dp.toPx() },
-                                )
-                                Icon(
-                                    item.icon,
-                                    contentDescription = item.label,
-                                    tint = if (active) Ink.accent else Ink.tx2,
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                item.label,
-                                color = if (active) Ink.accent else Ink.tx2,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                style = TextStyle(
-                                    shadow = Shadow(
-                                        color = Color.Black.copy(
-                                            alpha = if (Ink.bg.luminance() < 0.5f) 0.45f else 0.18f,
-                                        ),
-                                        offset = Offset(0f, 1f),
-                                        blurRadius = 2.5f,
-                                    ),
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        MochiTabBar(
+            selectedIndex = selectedIndex.coerceIn(0, items.lastIndex),
+            onSelect = onSelect,
+            items = mochiItems,
+            behavior = if (style == BottomBarStyle.MIO) {
+                MochiTabBarDefaults.iconOnlyBehavior()
+            } else {
+                MochiTabBarDefaults.behavior()
+            },
+            windowInsets = WindowInsets(0),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

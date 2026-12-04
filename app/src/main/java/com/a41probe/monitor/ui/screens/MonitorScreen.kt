@@ -53,8 +53,8 @@ import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
 import com.a41probe.monitor.ui.glass.MioDialogContainerAlpha
 import com.a41probe.monitor.ui.glass.currentGlassCapability
 import com.a41probe.monitor.ui.theme.Ink
-import com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect
-import com.android.purebilibili.core.ui.components.AppTextField
+import com.a41probe.monitor.ui.glass.MioWindowBlurBehindEffect
+import androidx.compose.material3.OutlinedTextField
 
 /* ============================================================
  * 监控端（BiliPai / Miuix 版）：固定返回条 + 扫描状态卡 + 设备分组卡片。
@@ -402,7 +402,7 @@ private fun AddDeviceDialog(
         textContentColor = Ink.tx2,
         title = {
             // 弹窗背后内容实时模糊（API 31+；低版本自动 no-op，退回半透明材质）
-            ModalWindowBlurBehindEffect(enabled = cap.realtimeBlur, radius = 24.dp)
+            MioWindowBlurBehindEffect(enabled = cap.realtimeBlur, radius = 24.dp)
             Text(
                 "手动添加设备", fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold, color = Ink.tx,
@@ -415,17 +415,17 @@ private fun AddDeviceDialog(
                     color = Ink.tx2, fontSize = 12.sp, lineHeight = 16.sp,
                 )
                 Spacer(Modifier.height(12.dp))
-                AppTextField(
+                OutlinedTextField(
                     value = host,
                     onValueChange = { host = it },
-                    label = "IP 地址",
+                    label = { Text("IP 地址") },
                     singleLine = true,
                 )
                 Spacer(Modifier.height(8.dp))
-                AppTextField(
+                OutlinedTextField(
                     value = port,
                     onValueChange = { port = it.filter { c -> c.isDigit() } },
-                    label = "端口",
+                    label = { Text("端口") },
                     singleLine = true,
                 )
             }

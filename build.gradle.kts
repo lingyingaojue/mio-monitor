@@ -1,6 +1,6 @@
-// Mio 3.0：工具链与真实 BiliPai 同代（AGP 9 / Kotlin 2.4 / Compose 1.12），
-// 以便直接消费搬运自 BiliPai 的 design-tokens / design-system（Miuix 设计语言）。
-// R8 与 AGP 分开固定（与 BiliPai 一致），便于更新优化器而不动 AGP 系列。
+// Mio 4.0：AGP 9 / Kotlin 2.4 / Compose 1.12 工具链，
+// 以消费 Maven Central 上的 mochi-compose（Apache-2.0，Kotlin 2.3+ 兼容）。
+// R8 与 AGP 分开固定，便于更新优化器而不动 AGP 系列。
 buildscript {
     repositories {
         google()

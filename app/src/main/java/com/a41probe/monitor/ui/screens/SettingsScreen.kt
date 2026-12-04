@@ -96,7 +96,7 @@ import com.a41probe.monitor.ui.theme.SpecialTheme
 import com.a41probe.monitor.ui.theme.Specials
 import com.a41probe.monitor.ui.theme.ThemeConfig
 import com.a41probe.monitor.ui.theme.ThemeMode
-import com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect
+import com.a41probe.monitor.ui.glass.MioWindowBlurBehindEffect
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -926,7 +926,7 @@ fun SettingsScreen(
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
             dragHandle = null,
         ) {
-            ModalWindowBlurBehindEffect(enabled = cap.realtimeBlur, radius = 28.dp)
+            MioWindowBlurBehindEffect(enabled = cap.realtimeBlur, radius = 28.dp)
             MioGlassSheetSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),

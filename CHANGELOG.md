@@ -1,5 +1,14 @@
 # 更新日志
 
+## v4.0.0
+
+- **界面体系迁移到 [mochi-compose](https://github.com/feice11/mochi-compose)**：移除 BiliPai / Miuix / PrismalAGSL / Haze 依赖与搬运源码；
+- 新主题映射：Mio 配色预设 → Mochi 语义色，玻璃档位 → `MochiMaterials`；
+- 底部导航改为 `MochiTabBar`，设置/开关/选择行/按钮改用 `MochiListRow`、`MochiSwitch`、`MochiButton`；
+- 删除 vendored `design-system` / `design-tokens` 与 BiliPai FloatingBottomBar 闭包；
+- 保留全部监控功能、Root/Shizuku、Monster+ 与多语言 README；
+- 版本升至 **4.0.0 (460)**。
+
 ## v3.15.0
 
 - 新增 **Monster+ 模式（Root 专用）**：写入 `Settings.System.game_plus_mode_key`，写入后回读校验，可关闭并恢复默认；

@@ -12,7 +12,7 @@
 
 **Understand your phone's CPU, GPU, battery, and thermals in real time.**
 
-Unofficial personal build of Mio v2.0 · BiliPai / Miuix liquid-glass UI · Root / Shizuku privilege channels
+Unofficial personal build of Mio v2.0 · mochi-compose iOS-style components and liquid glass · Root / Shizuku privilege channels
 
 <br/>
 
@@ -20,14 +20,14 @@ Unofficial personal build of Mio v2.0 · BiliPai / Miuix liquid-glass UI · Root
 [![Downloads](https://img.shields.io/github/downloads/lingyingaojue/mio-monitor/total?label=downloads&labelColor=27303D&color=4C8BF5)](https://github.com/lingyingaojue/mio-monitor/releases)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
-![Compose](https://img.shields.io/badge/Compose-Miuix-4285F4?logo=jetpackcompose&logoColor=white)
+![Compose](https://img.shields.io/badge/Compose-Mochi-FF6B6B?logo=jetpackcompose&logoColor=white)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 <a href="docs/screenshots/v315/dashboard.jpg">
     <img src="docs/screenshots/v315/dashboard.jpg" width="300" alt="Mio dashboard" />
 </a>
 
-<sub>Captured on a vivo V2301A · Android 16 · unedited</sub>
+<sub>Captured on a vivo V2301A · Android 16 · v3.15 UI; v4.0 Mochi screenshots pending</sub>
 
 </div>
 
@@ -40,8 +40,8 @@ Unofficial personal build of Mio v2.0 · BiliPai / Miuix liquid-glass UI · Root
 
 [![Download latest](https://img.shields.io/badge/Download%20latest-GitHub%20Releases-4C8BF5?style=for-the-badge&logo=github)](https://github.com/lingyingaojue/mio-monitor/releases/latest)
 
-- Latest version: **v3.15.0** (versionCode 450)
-- APK: `Mio-3.15.0-debug.apk`
+- Latest version: **v4.0.0** (versionCode 460)
+- APK: `Mio-4.0.0-debug.apk`
 - Requirements: Android 8.0 (API 26) or newer
 - **Uninstall the official Mio first**: this build uses the same package name (`com.a41probe.monitor`) but is signed with a different key, so it cannot replace the official app; uninstalling removes app data.
 
@@ -57,7 +57,7 @@ Unofficial personal build of Mio v2.0 · BiliPai / Miuix liquid-glass UI · Root
 - **Memory & sensors**: memory / swap breakdown, accelerometer, gyroscope, magnetometer, light, proximity, and other real physical measurements.
 - **LAN dual mode**: one device broadcasts via mDNS as the monitored device, another discovers it and shows live charts; no external server is involved.
 - **Data export**: CSV with META / RAW / RENDERED sections, preserving kernel raw units and source paths.
-- **Appearance**: BiliPai / Miuix liquid-glass UI, three themes, independent character / palette settings, with an option to disable glass effects.
+- **Appearance**: mochi-compose iOS-style components, G2 continuous corners and liquid glass; three themes, independent character / palette settings, with an option to disable glass effects.
 
 ## Screenshots
 
@@ -65,7 +65,7 @@ Unofficial personal build of Mio v2.0 · BiliPai / Miuix liquid-glass UI · Root
 |:---:|:---:|
 | <img src="docs/screenshots/v315/root-settings.jpg" width="260" /> | <img src="docs/screenshots/v315/monster-plus.jpg" width="260" /> |
 
-<sub>Monster+ is a Root-only experimental feature, disabled by default; behavior depends on the vivo/iQOO system version.</sub>
+<sub>Monster+ is a Root-only experimental feature, disabled by default; screenshots show the v3.15 UI and will be updated after the v4.0 Mochi migration.</sub>
 
 ## Permissions
 
@@ -133,15 +133,12 @@ See [docs/UPSTREAM_SOURCE.md](docs/UPSTREAM_SOURCE.md) for details.
 ## Credits
 
 - Upstream [Mio / PRTS168](https://github.com/PRTS168/mio-monitor): original monitoring core and data model;
-- [BiliPai](https://github.com/jay3-yy/BiliPai): `design-tokens`, `design-system`, `FloatingBottomBar`, and other UI components;
-- [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix): Miuix components and Backdrop optical chain;
-- [PrismalAGSL](https://github.com/styropyr0/PrismalAGSL): liquid-glass card material;
-- [Haze](https://github.com/chrisbanes/haze): fallback path for older Android versions;
+- [mochi-compose](https://github.com/feice11/mochi-compose): iOS-style Compose components, continuous-curvature corners and liquid glass (Apache-2.0);
 - [Shizuku](https://github.com/RikkaApps/Shizuku): Root-free privilege channel.
 
 ## License
 
-This project is distributed under the **GNU General Public License v3.0** since v3.0; see [LICENSE](LICENSE). Mio 2.0 and earlier were released by the original author under the MIT License. Vendored BiliPai code retains its original copyright and SPDX notices; see [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This project is distributed under the **GNU General Public License v3.0** since v3.0; see [LICENSE](LICENSE). Mio 2.0 and earlier were released by the original author under the MIT License. Third-party components retain their respective copyright and license notices; see [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 This project is not affiliated with vivo, iQOO, or the original Mio author. Monster+ / Root tuning may not work on every system version, device, or Root setup; back up your data and use at your own risk.
 

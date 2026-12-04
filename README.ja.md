@@ -12,7 +12,7 @@
 
 **スマートフォンの CPU・GPU・バッテリー・温度をリアルタイムに可視化。**
 
-Mio v2.0 の個人改造版 · BiliPai / Miuix リキッドグラス UI · Root / Shizuku 権限チャンネル
+Mio v2.0 の個人改造版 · mochi-compose の iOS 風コンポーネントとリキッドグラス · Root / Shizuku 権限チャンネル
 
 <br/>
 
@@ -20,14 +20,14 @@ Mio v2.0 の個人改造版 · BiliPai / Miuix リキッドグラス UI · Root 
 [![Downloads](https://img.shields.io/github/downloads/lingyingaojue/mio-monitor/total?label=downloads&labelColor=27303D&color=4C8BF5)](https://github.com/lingyingaojue/mio-monitor/releases)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
-![Compose](https://img.shields.io/badge/Compose-Miuix-4285F4?logo=jetpackcompose&logoColor=white)
+![Compose](https://img.shields.io/badge/Compose-Mochi-FF6B6B?logo=jetpackcompose&logoColor=white)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 <a href="docs/screenshots/v315/dashboard.jpg">
     <img src="docs/screenshots/v315/dashboard.jpg" width="300" alt="Mio ダッシュボード" />
 </a>
 
-<sub>vivo V2301A · Android 16 で撮影 · 画像加工なし</sub>
+<sub>vivo V2301A · Android 16 で撮影 · 画面は v3.15；v4.0 Mochi のスクリーンショットは更新予定</sub>
 
 </div>
 
@@ -40,8 +40,8 @@ Mio v2.0 の個人改造版 · BiliPai / Miuix リキッドグラス UI · Root 
 
 [![Download latest](https://img.shields.io/badge/最新版をダウンロード-GitHub%20Releases-4C8BF5?style=for-the-badge&logo=github)](https://github.com/lingyingaojue/mio-monitor/releases/latest)
 
-- 最新バージョン：**v3.15.0**（versionCode 450）
-- APK：`Mio-3.15.0-debug.apk`
+- 最新バージョン：**v4.0.0**（versionCode 460）
+- APK：`Mio-4.0.0-debug.apk`
 - 対応 OS：Android 8.0（API 26）以上
 - **公式 Mio を先にアンインストールしてください**：同じパッケージ名 `com.a41probe.monitor` ですが署名が異なるため、上書きインストールできません。アンインストールするとアプリデータも削除されます。
 
@@ -57,7 +57,7 @@ Mio v2.0 の個人改造版 · BiliPai / Miuix リキッドグラス UI · Root 
 - **メモリとセンサー**：メモリ / Swap の内訳、加速度計、ジャイロ、磁気センサー、照度、近接などの実測値。
 - **LAN デュアルモード**：1 台を mDNS で被監視端として公開し、もう 1 台が自動検出してリアルタイムグラフを表示します。外部サーバーは使いません。
 - **データ書き出し**：CSV を META / RAW / RENDERED の 3 段構成で出力し、カーネルの生値と取得元パスを保持します。
-- **外観**：BiliPai / Miuix のリキッドグラス UI、3 種類のテーマ、キャラクター / 配色の独立設定、ガラス効果の無効化にも対応。
+- **外観**：mochi-compose の iOS 風コンポーネント、G2 連続曲率の角丸とリキッドグラス。3 種類のテーマ、キャラクター / 配色の独立設定、ガラス効果の無効化にも対応。
 
 ## スクリーンショット
 
@@ -65,7 +65,7 @@ Mio v2.0 の個人改造版 · BiliPai / Miuix リキッドグラス UI · Root 
 |:---:|:---:|
 | <img src="docs/screenshots/v315/root-settings.jpg" width="260" /> | <img src="docs/screenshots/v315/monster-plus.jpg" width="260" /> |
 
-<sub>Monster+ は Root 専用の実験機能で、初期状態はオフです。動作は vivo / iQOO のシステムバージョンに依存します。</sub>
+<sub>Monster+ は Root 専用の実験機能で、初期状態はオフです。スクリーンショットは v3.15 の画面で、v4.0 Mochi 移行後に更新予定です。</sub>
 
 ## 権限
 
@@ -133,15 +133,12 @@ powershell -ExecutionPolicy Bypass -File tools/verify-upstream-source.ps1
 ## 謝辞
 
 - 上流 [Mio / PRTS168](https://github.com/PRTS168/mio-monitor)：元の監視コアとデータモデル；
-- [BiliPai](https://github.com/jay3-yy/BiliPai)：`design-tokens`、`design-system`、`FloatingBottomBar` などの UI コンポーネント；
-- [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix)：Miuix コンポーネントと Backdrop 光学チェーン；
-- [PrismalAGSL](https://github.com/styropyr0/PrismalAGSL)：カードのリキッドグラス素材；
-- [Haze](https://github.com/chrisbanes/haze)：旧 Android 向けのガラス代替パス；
+- [mochi-compose](https://github.com/feice11/mochi-compose)：iOS 風 Compose コンポーネント、連続曲率の角丸とリキッドグラス（Apache-2.0）；
 - [Shizuku](https://github.com/RikkaApps/Shizuku)：Root 不要の権限チャンネル。
 
 ## ライセンス
 
-本プロジェクトは v3.0 以降 **GNU General Public License v3.0** で配布されています。全文は [LICENSE](LICENSE) を参照してください。Mio 2.0 以前は原作者により MIT License で公開されていました。取り込んだ BiliPai のコードは元の著作権表示と SPDX 表記を保持しています。詳細は [NOTICE](NOTICE) および [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。
+本プロジェクトは v3.0 以降 **GNU General Public License v3.0** で配布されています。全文は [LICENSE](LICENSE) を参照してください。Mio 2.0 以前は原作者により MIT License で公開されていました。サードパーティ製コンポーネントはそれぞれの著作権表示とライセンス表記を保持しています。詳細は [NOTICE](NOTICE) および [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。
 
 本プロジェクトは vivo、iQOO、Mio 原作者と提携関係にありません。Monster+ / Root 調整機能はシステムバージョン、機種、Root 環境によって動作しない場合があります。バックアップの上、自己責任でご利用ください。
 
