@@ -34,8 +34,8 @@ Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku
 
 [![Download latest](https://img.shields.io/badge/下载最新版-GitHub%20Releases-4C8BF5?style=for-the-badge&logo=github)](https://github.com/lingyingaojue/mio-monitor/releases/latest)
 
-- 最新版本：**v4.1.1**（versionCode 471）
-- APK：`Mio-4.1.1-debug.apk`
+- 最新版本：**v3.15.0**（versionCode 450）
+- APK：`Mio-3.15.0-debug.apk`
 - 系统要求：Android 8.0（API 26）及以上
 - **安装前请卸载官方 Mio 或其他签名的 Mio**：本包与官方版同为 `com.a41probe.monitor`，但不使用官方签名，覆盖安装会签名冲突；卸载会清除应用数据。
 
