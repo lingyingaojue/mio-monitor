@@ -5,7 +5,7 @@ import android.os.Build
 /* ============================================================
  * OriginOS 实调功能（v3.5）
  *
- * 依据：对 iQOO Neo10 Pro+（V2463A / OriginOS，2026-11）的 ADB 实测：
+ * 依据：对 OriginOS 设备的 ADB 实测：
  *  - vivo 封了 `settings put`（exit=0 但静默丢弃），但 `content insert` 可写；
  *  - `settings delete` 可删（清理实测 "Deleted 1 rows"）；
  *  - `content query` / `settings get` 只读可用。
@@ -29,8 +29,11 @@ enum class ToolboxFeature(
     val title: String,
     val summary: String,
     val risk: String,
-    /** v3.15: Root 专用功能，禁止用 ADB 直写/Shizuku 冒充。 */
-    val requiresRoot: Boolean = false,
+    /**
+     * v4.1.2: 优先用 Root 写入（Monster+ 在部分系统上只有 Root 才被 PEM 采用）。
+     * 但 OriginOS 7 实测 shell(Shizuku) 也能写进该 key，因此不再作为「唯一通道」。
+     */
+    val rootPreferred: Boolean = false,
 ) {
     TOUCH_BOOST(
         id = "touch_boost",
@@ -47,7 +50,7 @@ enum class ToolboxFeature(
     REFRESH_LOCK(
         id = "refresh_lock",
         title = "全局高刷锁定",
-        summary = "锁定最小/峰值刷新率（AOSP 标准 key，services.jar 真读）",
+        summary = "锁定屏幕刷新率（OriginOS 只认 vivo_screen_refresh_rate_mode）",
         risk = "锁高刷后待机更费电、静态画面不降频；建议需要时开。",
     ),
     VISUAL_ENHANCE(
@@ -60,23 +63,40 @@ enum class ToolboxFeature(
         id = "monster_plus",
         title = "Monster+ 模式",
         summary = "vivo/iQOO 性能调度模式（PEM/GameCube 读取 game_plus_mode_key）",
-        risk = "性能调度更激进，发热和耗电明显增加；仅建议游戏时开，Root 专用。",
-        requiresRoot = true,
+        risk = "性能调度更激进，发热和耗电明显增加；仅建议游戏时开。",
+        rootPreferred = true,
     ),
 }
 
+/**
+ * v4.1.2: OriginOS 7 自己认的屏幕刷新率 key。
+ *
+ * 实测（OriginOS 7 / Android 17）：写 AOSP 的
+ * `min_refresh_rate` / `peak_refresh_rate` 后系统仍跑 60Hz（dumpsys display
+ * mActiveModeId 不变），写这个 key 才会立刻切到 144Hz。因此 vivo 设备只写它。
+ */
+val VIVO_REFRESH_KEY: ToolboxKey =
+    ToolboxKey(ToolboxNamespace.GLOBAL, "vivo_screen_refresh_rate_mode")
+
 /** 各功能涉及的 settings key（固定白名单）。 */
-fun keysOf(feature: ToolboxFeature): List<ToolboxKey> = when (feature) {
+fun keysOf(
+    feature: ToolboxFeature,
+    vivoRefresh: Boolean = isOriginTuningSupported(),
+): List<ToolboxKey> = when (feature) {
     ToolboxFeature.TOUCH_BOOST -> listOf(
         ToolboxKey(ToolboxNamespace.GLOBAL, "game_memc_request_touch_rate"),
     )
     ToolboxFeature.FRAME_INTERPOLATION -> listOf(
         ToolboxKey(ToolboxNamespace.SYSTEM, "gamecube_frame_interpolation"),
     )
-    ToolboxFeature.REFRESH_LOCK -> listOf(
-        ToolboxKey(ToolboxNamespace.SYSTEM, "min_refresh_rate"),
-        ToolboxKey(ToolboxNamespace.SYSTEM, "peak_refresh_rate"),
-    )
+    ToolboxFeature.REFRESH_LOCK -> if (vivoRefresh) {
+        listOf(VIVO_REFRESH_KEY)
+    } else {
+        listOf(
+            ToolboxKey(ToolboxNamespace.SYSTEM, "min_refresh_rate"),
+            ToolboxKey(ToolboxNamespace.SYSTEM, "peak_refresh_rate"),
+        )
+    }
     ToolboxFeature.VISUAL_ENHANCE -> listOf(
         ToolboxKey(ToolboxNamespace.SYSTEM, "gamecube_hawkeye_effective"),
     )
@@ -128,20 +148,37 @@ val INTERPOLATION_PRESETS: List<InterpolationPreset> = listOf(
 /** 高刷锁定目标（本机实测支持 120/144）。 */
 val REFRESH_TARGETS: List<Int> = listOf(120, 144)
 
-/** 高刷 key 的值格式：`144.0`。 */
+/** 高刷 key 的值格式：非 vivo 用 `144.0`；vivo 的 vivo_screen_refresh_rate_mode 用整数 `144`。 */
 fun refreshValueOf(hz: Int): String = "%.1f".format(hz.toFloat())
+
+/** vivo 自己的刷新率 key 取值格式：整数（实测 60 / 120 / 144）。 */
+fun refreshModeValue(hz: Int): String = hz.toString()
+
+/**
+ * v4.1.2: 高刷锁定是否真的被系统采用。
+ * 观测到的显示模式 < 90Hz 视为没采用（60Hz 是默认档）；120Hz 属于 144Hz 模式下的自适应，算采用。
+ * null（读不到）时不下结论，按"已采用"处理，避免误报。
+ */
+fun isRefreshActuallyApplied(observedHz: Float?): Boolean = observedHz == null || observedHz >= 90f
 
 /** 当前值解析出「是否开启」；null（key 不存在）视为关闭。 */
 fun resolveFeatureOn(feature: ToolboxFeature, values: Map<String, String?>): Boolean = when (feature) {
+    // v4.1.2: 系统会把 1 归一化成具体采样率（实测出现过 180），>0 即视为开启，避免开关无故回弹。
     ToolboxFeature.TOUCH_BOOST ->
-        values[keyName(ToolboxFeature.TOUCH_BOOST)] == "1"
+        (values[keyName(ToolboxFeature.TOUCH_BOOST)]?.toIntOrNull() ?: 0) > 0
     ToolboxFeature.FRAME_INTERPOLATION ->
         FrameInterpolationValue.parse(values[keyName(ToolboxFeature.FRAME_INTERPOLATION)])
             ?.enabled == true
     ToolboxFeature.REFRESH_LOCK -> {
-        val min = values["system.min_refresh_rate"]
-        val peak = values["system.peak_refresh_rate"]
-        min != null && min == peak
+        val vivoMode = values[readKeyId(VIVO_REFRESH_KEY)]
+        if (vivoMode != null) {
+            // vivo：>60 才算锁了高刷（60 = 系统默认/智能切换）
+            (vivoMode.toIntOrNull() ?: 0) > 60
+        } else {
+            val min = values["system.min_refresh_rate"]
+            val peak = values["system.peak_refresh_rate"]
+            min != null && min == peak
+        }
     }
     ToolboxFeature.VISUAL_ENHANCE ->
         values[keyName(ToolboxFeature.VISUAL_ENHANCE)] == "1"
@@ -159,12 +196,53 @@ private fun keyName(feature: ToolboxFeature): String {
 fun readKeyId(key: ToolboxKey): String = "${key.namespace.ns}.${key.name}"
 
 /** 功能开启时要写入的值（refresh 需返回多个 key）。 */
-fun valuesToWrite(feature: ToolboxFeature, interp: FrameInterpolationValue, refreshHz: Int): Map<ToolboxKey, String> = when (feature) {
+fun valuesToWrite(
+    feature: ToolboxFeature,
+    interp: FrameInterpolationValue,
+    refreshHz: Int,
+    vivoRefresh: Boolean = isOriginTuningSupported(),
+): Map<ToolboxKey, String> = when (feature) {
     ToolboxFeature.TOUCH_BOOST -> mapOf(keysOf(feature).first() to "1")
     ToolboxFeature.FRAME_INTERPOLATION -> mapOf(keysOf(feature).first() to interp.format())
-    ToolboxFeature.REFRESH_LOCK -> keysOf(feature).associateWith { refreshValueOf(refreshHz) }
+    ToolboxFeature.REFRESH_LOCK -> if (vivoRefresh) {
+        mapOf(VIVO_REFRESH_KEY to refreshModeValue(refreshHz))
+    } else {
+        keysOf(feature, vivoRefresh = false).associateWith { refreshValueOf(refreshHz) }
+    }
     ToolboxFeature.VISUAL_ENHANCE -> mapOf(keysOf(feature).first() to "1")
     ToolboxFeature.MONSTER_PLUS -> mapOf(keysOf(feature).first() to "1")
+}
+
+/**
+ * v4.1.2: 「关闭 / 恢复」时某个 key 该写什么。
+ * - 普通 key：null = 删除（回到系统默认）；
+ * - vivo 刷新率 key：**永远不能删**，写回原始值（没有备份就写 60），否则系统刷新率设置会失去落点。
+ */
+fun restoreValueFor(key: ToolboxKey, original: Pair<Boolean, String?>?): String? {
+    if (key != VIVO_REFRESH_KEY) return null
+    return original?.takeIf { it.first }?.second ?: "60"
+}
+
+/** 「关闭功能」时要写的值：一律回到系统默认（vivo 刷新率 key 例外，见 [restoreValueFor]）。 */
+fun offValuesFor(
+    feature: ToolboxFeature,
+    vivoRefresh: Boolean = isOriginTuningSupported(),
+    originalOf: (ToolboxKey) -> Pair<Boolean, String?>?,
+): Map<ToolboxKey, String?> =
+    keysOf(feature, vivoRefresh).associateWith { restoreValueFor(it, originalOf(it)) }
+
+/** 「恢复首次写入前的原始值」时要写的值。 */
+fun originalValuesFor(
+    feature: ToolboxFeature,
+    vivoRefresh: Boolean = isOriginTuningSupported(),
+    originalOf: (ToolboxKey) -> Pair<Boolean, String?>?,
+): Map<ToolboxKey, String?> = keysOf(feature, vivoRefresh).associateWith { key ->
+    val original = originalOf(key)
+    when {
+        key == VIVO_REFRESH_KEY -> restoreValueFor(key, original)
+        original != null && original.first -> original.second
+        else -> null
+    }
 }
 
 /* ---------------- shell 命令构造（Shizuku / Root 通道） ---------------- */
@@ -230,7 +308,7 @@ fun isOriginTuningSupported(
         d.contains("pd") || d.contains("vivo")
 }
 
-/** v3.15: Monster+ 仅 vivo/iQOO OriginOS 机型展示；实际写入前仍需 Root。 */
+/** v3.15: Monster+ 仅 vivo/iQOO OriginOS 机型展示；v4.1.2 起 Root 优先、Shizuku 兜底。 */
 fun isMonsterPlusSupported(
     manufacturer: String = Build.MANUFACTURER ?: "",
     brand: String = Build.BRAND ?: "",

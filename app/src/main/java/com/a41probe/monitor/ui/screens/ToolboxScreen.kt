@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,9 +50,10 @@ import com.a41probe.monitor.data.toolbox.ToolboxFeature
 import com.a41probe.monitor.data.toolbox.ToolboxFeatureState
 import com.a41probe.monitor.data.toolbox.isMonsterPlusSupported
 import com.a41probe.monitor.ui.components.MioCard
-import com.a41probe.monitor.ui.components.MioChoiceRow
 import com.a41probe.monitor.ui.components.MioInfoRow
 import com.a41probe.monitor.ui.components.MioPageScaffold
+import com.a41probe.monitor.ui.mochi.MioMochiDialogTextButton
+import com.a41probe.monitor.ui.mochi.MioMochiPickerRow
 import com.a41probe.monitor.ui.components.MioPreferenceGroup
 import com.a41probe.monitor.ui.components.MioSectionHeader
 import com.a41probe.monitor.ui.components.MioSwitchRow
@@ -79,8 +78,6 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
 
     var showAck by remember { mutableStateOf(false) }
     var pendingToggle by remember { mutableStateOf<ToolboxFeature?>(null) }
-    var showInterpDialog by remember { mutableStateOf(false) }
-    var showRefreshDialog by remember { mutableStateOf(false) }
     var showRestoreDialog by remember { mutableStateOf(false) }
     var restoreToOriginal by remember { mutableStateOf(false) }
     // 取消"开启"确认时重建开关，消除 Miuix 液态开关先动画、后回滚导致的视觉残留
@@ -142,28 +139,56 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
             ) {
                 item {
                     MioSectionHeader("设备与权限")
+                    // v4.1.3-r19：卡片内文字左右各收 6dp；「system 设置」改为实时提权方式
+                    val rowInset = Modifier.padding(horizontal = 6.dp)
+                    val privilegeText = when {
+                        state.channel.root -> "Root（su 已授权）"
+                        state.channel.shizuku -> "Shizuku（已授权）"
+                        state.channel.direct -> "ADB 直写（仅 global）"
+                        else -> "无（只读）"
+                    }
                     MioPreferenceGroup {
-                        MioInfoRow("机型", "${Build.MANUFACTURER} ${Build.MODEL}")
-                        MioInfoRow("系统", "Android ${Build.VERSION.RELEASE} · ${Build.DISPLAY}")
+                        MioInfoRow(
+                            "机型",
+                            "${Build.MANUFACTURER} ${Build.MODEL}",
+                            modifier = rowInset,
+                        )
+                        MioInfoRow(
+                            "系统",
+                            "Android ${Build.VERSION.RELEASE} · ${Build.DISPLAY}",
+                            modifier = rowInset,
+                        )
                         MioInfoRow(
                             "实时刷新率",
                             state.currentRefreshHz?.let { "%.0f Hz（系统动态调度）".format(it) } ?: "未知",
+                            modifier = rowInset,
                         )
 
                         MioInfoRow(
                             "写入通道",
                             if (state.channel.available) state.channel.preferred.label else "无（只读）",
+                            modifier = rowInset,
                         )
                         MioInfoRow(
-                            "system 设置",
-                            if (state.channel.root || state.channel.shizuku) "Shizuku / Root 可用" else "不可用（仅触控可写）",
+                            "提权方式",
+                            privilegeText,
+                            modifier = rowInset,
+                        )
+                        MioInfoRow(
+                            "系统刷新率",
+                            if (state.channel.root || state.channel.shizuku) {
+                                "vivo_screen_refresh_rate_mode 可写"
+                            } else {
+                                "只读"
+                            },
+                            modifier = rowInset,
                         )
                         if (!state.channel.shizuku) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
                                 Text(
                                     "触控拉满可走 ADB 授权直写；插帧 / 高刷锁定 / 视觉增强属 system 设置，" +
                                         "Android 17 上 App 直写会被系统拒绝，需要授权 Shizuku 或 Root。" +
-                                        "Monster+ 为 Root 专用，Shizuku / ADB 直写不会生效。",
+                                        "OriginOS 7 上刷新率只认 vivo 自己的 key，Monster+ 用 Shizuku 也能写入（是否切调度由系统决定）。",
                                     color = Ink.tx2, fontSize = 12.sp, lineHeight = 17.sp,
                                 )
                                 Spacer(Modifier.height(6.dp))
@@ -214,14 +239,11 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
                             feature = feature,
                             enabled = writable && !state.busy &&
                                 (feature == ToolboxFeature.TOUCH_BOOST || systemWritable) &&
-                                (!feature.requiresRoot || state.channel.root) &&
                                 (feature != ToolboxFeature.MONSTER_PLUS || isMonsterPlusSupported()),
                             onToggle = { on ->
                                 if (on) pendingToggle = feature
                                 else ToolboxController.setFeature(ctx, feature, false)
                             },
-                            onPickInterpolation = { showInterpDialog = true },
-                            onPickRefresh = { showRefreshDialog = true },
                             resetTick = switchResetTick,
                         )
                     }
@@ -330,51 +352,6 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
         }
     }
 
-    if (showInterpDialog) {
-        GlassDialog(
-            title = "插帧预设",
-            confirmText = "关闭",
-            onConfirm = { showInterpDialog = false },
-            onDismiss = { showInterpDialog = false },
-        ) {
-            Column {
-                INTERPOLATION_PRESETS.forEach { preset ->
-                    PresetRow(
-                        label = preset.label,
-                        selected = state.interpolation.fromFps == preset.fromFps &&
-                            state.interpolation.toFps == preset.toFps,
-                        onClick = {
-                            showInterpDialog = false
-                            ToolboxController.setInterpolation(ctx, preset)
-                        },
-                    )
-                }
-            }
-        }
-    }
-
-    if (showRefreshDialog) {
-        GlassDialog(
-            title = "刷新率目标",
-            confirmText = "关闭",
-            onConfirm = { showRefreshDialog = false },
-            onDismiss = { showRefreshDialog = false },
-        ) {
-            Column {
-                state.refreshTargets.forEach { hz ->
-                    PresetRow(
-                        label = "$hz Hz",
-                        selected = state.refreshTarget == hz,
-                        onClick = {
-                            showRefreshDialog = false
-                            ToolboxController.setRefreshTarget(ctx, hz)
-                        },
-                    )
-                }
-            }
-        }
-    }
-
     if (showRestoreDialog) {
         GlassDialog(
             title = if (restoreToOriginal) "恢复原始值？" else "恢复系统默认？",
@@ -403,15 +380,21 @@ private fun FeatureGroup(
     feature: ToolboxFeature,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
-    onPickInterpolation: () -> Unit,
-    onPickRefresh: () -> Unit,
     resetTick: Int,
 ) {
     val ui = state.features.firstOrNull { it.feature == feature }
-    val statusText = when (ui?.state) {
-        ToolboxFeatureState.ON -> "已生效"
-        ToolboxFeatureState.OFF -> "未开启"
-        ToolboxFeatureState.ABSENT -> "未写入"
+    // v4.1.3：刷新率目标的选择列表就地写回，需要 Context
+    val ctx = LocalContext.current
+    val observedText = ui?.observedHz?.let { "%.0f".format(it) }
+    val statusText = when {
+        // v4.1.2: 写进去了但系统没照做，要如实说，不能再报「已生效」
+        ui?.notApplied == true ->
+            "已写入，但系统仍停在 ${observedText ?: "原值"} Hz（被系统策略接管）"
+        ui?.state == ToolboxFeatureState.ON && feature == ToolboxFeature.REFRESH_LOCK && observedText != null ->
+            "已生效（当前 $observedText Hz）"
+        ui?.state == ToolboxFeatureState.ON -> "已生效"
+        ui?.state == ToolboxFeatureState.OFF -> "未开启"
+        ui?.state == ToolboxFeatureState.ABSENT -> "未写入"
         else -> "读取中"
     }
     MioPreferenceGroup {
@@ -427,19 +410,36 @@ private fun FeatureGroup(
         }
         when (feature) {
             ToolboxFeature.FRAME_INTERPOLATION -> {
-                MioChoiceRow(
+                // v4.1.3：插帧预设改成 mochi 选择列表（开关本身不动）
+                MioMochiPickerRow(
                     title = "插帧预设",
-                    value = "${state.interpolation.fromFps} → ${state.interpolation.toFps} 帧",
+                    options = INTERPOLATION_PRESETS.map { it.label },
+                    selectedIndex = INTERPOLATION_PRESETS.indexOfFirst {
+                        it.fromFps == state.interpolation.fromFps &&
+                            it.toFps == state.interpolation.toFps
+                    }.coerceAtLeast(0),
+                    onSelect = { idx ->
+                        INTERPOLATION_PRESETS.getOrNull(idx)?.let { preset ->
+                            ToolboxController.setInterpolation(ctx, preset)
+                        }
+                    },
                     subtitle = "目标帧率不是越高越好：要与屏幕刷新率匹配",
-                    onClick = onPickInterpolation,
                 )
             }
             ToolboxFeature.REFRESH_LOCK -> {
-                MioChoiceRow(
+                // v4.1.3：刷新率目标改成 mochi 选择列表（开关本身不动）
+                MioMochiPickerRow(
                     title = "刷新率目标",
-                    value = "${state.refreshTarget} Hz",
-                    subtitle = "写入 min_refresh_rate / peak_refresh_rate",
-                    onClick = onPickRefresh,
+                    options = state.refreshTargets.map { "$it Hz" },
+                    selectedIndex = state.refreshTargets
+                        .indexOf(state.refreshTarget)
+                        .coerceAtLeast(0),
+                    onSelect = { idx ->
+                        state.refreshTargets.getOrNull(idx)?.let { hz ->
+                            ToolboxController.setRefreshTarget(ctx, hz)
+                        }
+                    },
+                    subtitle = "vivo 走 vivo_screen_refresh_rate_mode；其它机型写 min/peak_refresh_rate",
                 )
             }
             else -> Unit
@@ -448,6 +448,9 @@ private fun FeatureGroup(
 }
 
 
+/**
+ * 恢复确认框（GlassDialog）用；插帧预设与刷新率目标改 mochi 选择列表后不再有别的使用者。
+ */
 @Composable
 private fun GlassDialog(
     title: String,
@@ -468,32 +471,12 @@ private fun GlassDialog(
         },
         text = body,
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(confirmText, color = Ink.accent, fontWeight = FontWeight.SemiBold)
-            }
+            // v4.1.3：对话框按钮换成 mochi 文字按钮（结构/顺序/回调不变）
+            MioMochiDialogTextButton(text = confirmText, onClick = onConfirm, accent = true)
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", color = Ink.tx2) }
+            MioMochiDialogTextButton(text = "取消", onClick = onDismiss, accent = false)
         },
     )
 }
 
-@Composable
-private fun PresetRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label,
-            color = if (selected) Ink.accent else Ink.tx,
-            fontSize = 15.sp,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.weight(1f),
-        )
-        if (selected) Text("✓", color = Ink.accent, fontSize = 15.sp)
-    }
-}

@@ -36,6 +36,8 @@ data class WriteOutcome(
     val ok: Boolean,
     val channel: ToolboxWriteChannel,
     val error: String? = null,
+    /** v4.1.2: 写完后实测的系统状态（刷新率锁定时为 Display.refreshRate）。 */
+    val observedHz: Float? = null,
 )
 
 /**
@@ -50,6 +52,9 @@ object OriginSettingsBridge {
     private val writeMutex = Mutex()
 
     fun channelStatus(ctx: Context): ToolboxChannelStatus {
+        // v4.1.2: 冷启动（进程被系统杀掉/开机后）授权状态还是 false，
+        // 不主动探测就会出现"第一次点开关必失败、守护空转"——这里补一次 ping。
+        if (!ShizukuBridge.authorized) ShizukuBridge.refresh()
         val direct = ctx.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
             PackageManager.PERMISSION_GRANTED
         return ToolboxChannelStatus(
@@ -100,17 +105,19 @@ object OriginSettingsBridge {
         values: Map<ToolboxKey, String?>,
     ): WriteOutcome = writeMutex.withLock {
         val status = channelStatus(ctx)
-        if (feature.requiresRoot && !status.root) {
+        val candidates = candidateChannels(feature, status)
+        if (candidates.isEmpty()) {
             return@withLock WriteOutcome(
                 false,
                 ToolboxWriteChannel.NONE,
-                "Monster+ 需要 Root（ADB 直写 / Shizuku 不生效）",
+                if (feature.rootPreferred) {
+                    "Monster+ 需要 Root 或 Shizuku（当前两者都不可用）"
+                } else {
+                    "需要 Shizuku / Root（system 类设置无法用 App 的 ADB 直写）"
+                },
             )
         }
-        val channel = if (feature.requiresRoot) ToolboxWriteChannel.ROOT else status.preferred
-        if (channel == ToolboxWriteChannel.NONE) {
-            return@withLock WriteOutcome(false, channel, "需要 Shizuku / Root（system 类设置无法用 App 的 ADB 直写）")
-        }
+        val channel = candidates.first()
         // 写前备份原始值（仅第一次）
         values.keys.forEach { key ->
             if (!ToolboxConfig.hasBackup(key)) {
@@ -119,8 +126,8 @@ object OriginSettingsBridge {
         }
         // 按可用通道依次尝试；vivo 的直写在 system 命名空间可能只删不写，
         // 因此必须回读校验，失败自动降级到 Root/Shizuku shell 通道。
-        // Root 专用功能（Monster+）只允许 ROOT，不能拿直写/Shizuku 冒充。
-        val candidates = candidateChannels(feature, status)
+        // Monster+（rootPreferred）优先 Root，没有 Root 时退到 Shizuku：
+        // OriginOS 7 实测 shell 身份也能写进 game_plus_mode_key。
         var lastError: String? = null
         var lastChannel = channel
         for (candidate in candidates) {
@@ -140,20 +147,44 @@ object OriginSettingsBridge {
                 if (expected == null) actual != null else actual != expected
             }
             if (mismatch == null) {
-                return@withLock WriteOutcome(true, candidate)
+                // v4.1.2: 刷新率锁定写完要实测系统到底有没有切过去，避免「写了却说生效」
+                val observed = if (feature == ToolboxFeature.REFRESH_LOCK) sampleRefreshHz(ctx) else null
+                return@withLock WriteOutcome(true, candidate, observedHz = observed)
             }
             lastError = "写入未生效（系统可能拦截）：${mismatch.key.name}"
         }
         WriteOutcome(false, lastChannel, lastError ?: "写入失败")
     }
 
-    /** 写入通道候选；Monster+ 等 Root 专用功能只返回 ROOT。纯逻辑，供单测覆盖。 */
+    /**
+     * v4.1.2: 采样 1.2 秒取系统真实状态。
+     * 用 Display.mode.refreshRate（当前显示模式）而不是 refreshRate（自适应瞬时值）：
+     * 144Hz 模式下静止画面可能瞬时跑 120Hz，但「模式」确实已经是 144。
+     */
+    private fun sampleRefreshHz(ctx: Context): Float? = try {
+        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+        var last: Float? = null
+        repeat(6) { i ->
+            val display = dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            last = display?.mode?.refreshRate ?: display?.refreshRate ?: last
+            if (i < 5) Thread.sleep(200L)
+        }
+        last
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** 写入通道候选；Monster+（rootPreferred）优先 Root、其次 Shizuku、最后直写。纯逻辑，供单测覆盖。 */
     internal fun candidateChannels(
         feature: ToolboxFeature,
         status: ToolboxChannelStatus,
     ): List<ToolboxWriteChannel> {
-        if (feature.requiresRoot) {
-            return if (status.root) listOf(ToolboxWriteChannel.ROOT) else emptyList()
+        if (feature.rootPreferred) {
+            return buildList {
+                if (status.root) add(ToolboxWriteChannel.ROOT)
+                if (status.shizuku) add(ToolboxWriteChannel.SHIZUKU)
+                if (status.direct) add(ToolboxWriteChannel.DIRECT)
+            }.distinct()
         }
         return buildList {
             add(ToolboxWriteChannel.DIRECT)

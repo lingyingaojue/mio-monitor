@@ -29,19 +29,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -58,13 +53,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -76,13 +69,10 @@ import com.a41probe.monitor.data.MonitorViewModel
 import com.a41probe.monitor.data.toolbox.ToolboxController
 import com.a41probe.monitor.ui.components.MioArtBackground
 import com.a41probe.monitor.ui.components.MioBottomDock
-import com.a41probe.monitor.ui.components.MioChip
 import com.a41probe.monitor.ui.components.MioPageTopBar
 import com.a41probe.monitor.ui.components.MioTabItem
 import com.a41probe.monitor.ui.components.MioTopBar
 import com.a41probe.monitor.ui.components.OnboardingOverlay
-import com.a41probe.monitor.ui.components.ProbeButton
-import com.a41probe.monitor.ui.components.SpecialFace
 import com.a41probe.monitor.ui.components.KEY_ONBOARD_DONE
 import com.a41probe.monitor.ui.components.MIO_PREFS
 import com.a41probe.monitor.ui.components.mioOnboardingPages
@@ -97,7 +87,6 @@ import com.a41probe.monitor.ui.glass.MioChromeContent
 import com.a41probe.monitor.ui.glass.MioChromeInsets
 import com.a41probe.monitor.ui.glass.MioGlassHost
 import com.a41probe.monitor.ui.glass.MioGlassRole
-import com.a41probe.monitor.ui.glass.MioGlassSheetSurface
 import com.a41probe.monitor.ui.glass.TopBarHeight
 import com.a41probe.monitor.ui.glass.currentGlassCapability
 import com.a41probe.monitor.ui.screens.AgentScreen
@@ -111,12 +100,13 @@ import com.a41probe.monitor.ui.screens.SensorsScreen
 import com.a41probe.monitor.ui.screens.SettingsScreen
 import com.a41probe.monitor.ui.screens.ThermalScreen
 import com.a41probe.monitor.ui.screens.ToolboxScreen
+import com.a41probe.monitor.ui.mochi.MioHdrConfig
+import com.a41probe.monitor.ui.mochi.MioHdrHost
 import com.a41probe.monitor.ui.theme.ArtworkSize
 import com.a41probe.monitor.ui.theme.Ink
 import com.a41probe.monitor.ui.theme.MioTheme
 import com.a41probe.monitor.ui.theme.SpecialConfig
 import com.a41probe.monitor.ui.theme.ThemeConfig
-import com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect
 import kotlinx.coroutines.delay
 
 enum class Screen(val label: String) {
@@ -160,20 +150,23 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         setContent {
-            MioTheme(
-                palette = ThemeConfig.palette(),
-                darkTheme = ThemeConfig.isDark(),
-            ) {
-                // v3.1 液态玻璃宿主：背景层 + 内容层两个 Haze 源
-                MioGlassHost {
-                    MainScreen()
+            // v4.1.3: mochi HDR 高光开关（读 mio_theme.xml 的 hdr_enabled；默认关，切换即时生效）
+            MioHdrConfig.init(applicationContext)
+            MioHdrHost(enabled = MioHdrConfig.on) {
+                MioTheme(
+                    palette = ThemeConfig.palette(),
+                    darkTheme = ThemeConfig.isDark(),
+                ) {
+                    // v3.1 液态玻璃宿主：背景层 + 内容层两个 Haze 源
+                    MioGlassHost {
+                        MainScreen()
+                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(vm: MonitorViewModel = viewModel()) {
     var screen by rememberSaveable(stateSaver = Saver<Screen, String>(
@@ -185,7 +178,6 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
         save = { it.name },
         restore = { runCatching { Screen.valueOf(it) }.getOrDefault(Screen.DASH) },
     )) { mutableStateOf(Screen.DASH) }
-    var showShizuku by remember { mutableStateOf(false) }
     var remoteKey by rememberSaveable { mutableStateOf("") }
 
     val appCtx = LocalContext.current
@@ -331,7 +323,11 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
                 serviceUp = priv.shizukuServiceUp,
                 rootAvailable = priv.rootAvailable,
                 lastSuccessAt = lastAt,
-                onStatusClick = { showShizuku = true },
+                // v4.1.3：徽章点击 = 前往设置页（原「权限说明底部弹层」已迁进 MioShell 的 mochi 面板）
+                onStatusClick = {
+                    settingsReturn = if (screen in MAIN_TABS) screen else Screen.DASH
+                    screen = Screen.SET
+                },
                 onSettingsClick = {
                     settingsReturn = screen
                     screen = Screen.SET
@@ -354,36 +350,7 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
-        // 4) 提权说明：玻璃弹层 + 弹窗背后内容模糊（API 31+）
-        if (showShizuku) {
-            ModalBottomSheet(
-                onDismissRequest = { showShizuku = false },
-                containerColor = Color.Transparent,
-                scrimColor = Color.Black.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                dragHandle = null,
-            ) {
-                ModalWindowBlurBehindEffect(
-                    enabled = capability.realtimeBlur,
-                    radius = 28.dp,
-                )
-                MioGlassSheetSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                ) {
-                    PrivGuideSheet(
-                        serviceUp = priv.shizukuServiceUp,
-                        authorized = priv.shizukuActive,
-                        rootAvailable = priv.rootAvailable,
-                        onGoSettings = {
-                            settingsReturn = if (screen in MAIN_TABS) screen else Screen.DASH
-                            screen = Screen.SET
-                            showShizuku = false
-                        },
-                    )
-                }
-            }
-        }
+        // 4) 提权说明已迁到顶栏徽章的 mochi 弹出层面板（见 MioShell / PrivPopoverPanel）
 
         // 5) 开屏品牌画面
         AnimatedVisibility(
@@ -465,68 +432,6 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
                 },
             )
         }
-    }
-}
-
-/** 提权说明：解释顶栏徽章与 S / R 标记（BiliPai 弹层风格） */
-@Composable
-private fun PrivGuideSheet(
-    serviceUp: Boolean,
-    authorized: Boolean,
-    onGoSettings: () -> Unit,
-    rootAvailable: Boolean = false,
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("权限", color = Ink.tx2, fontSize = 12.sp, letterSpacing = 1.sp)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "澪来解释三档权限", color = Ink.tx, fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            SpecialFace("think_head", Modifier.size(84.dp))
-        }
-        Spacer(Modifier.height(18.dp))
-        PrivGuideRow("—", "免提权", "电量 · CPU 频率 · 传感器等基础参数")
-        Spacer(Modifier.height(12.dp))
-        PrivGuideRow("S", "Shizuku", "温度热区 · 负载 · GPU 温度（无 Root 时的替代档）")
-        Spacer(Modifier.height(12.dp))
-        PrivGuideRow("R", "仅 Root", "GPU 频率 · cpu0 上限 · 含 Shizuku 全部能力")
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "卡片上的 S / R 标记表示该项需要的提权档位；未授权时对应数值置灰。",
-            color = Ink.off, fontSize = 12.sp, lineHeight = 18.sp,
-        )
-        Spacer(Modifier.height(20.dp))
-        val btn = when {
-            rootAvailable -> "Root 已激活 · 全参数可读"
-            authorized -> "Shizuku 已激活 · 前往设置查看"
-            serviceUp -> "服务运行中 · 立即去授权"
-            else -> "前往设置页发起授权"
-        }
-        ProbeButton(
-            text = btn,
-            accent = !(rootAvailable || authorized),
-            onClick = onGoSettings,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun PrivGuideRow(tag: String, name: String, desc: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        MioChip(tag, color = Ink.accent, mono = true)
-        Spacer(Modifier.width(10.dp))
-        Text(name, color = Ink.tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(10.dp))
-        Text(
-            desc, color = Ink.tx2, fontSize = 12.5.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

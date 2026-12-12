@@ -19,7 +19,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,10 +36,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -80,13 +76,20 @@ import com.a41probe.monitor.ui.components.MioPageScaffold
 import com.a41probe.monitor.ui.components.MioPreferenceGroup
 import com.a41probe.monitor.ui.components.MioSectionHeader
 import com.a41probe.monitor.ui.components.MioSettingRow
+import com.a41probe.monitor.ui.components.MioSwitchRow
 import com.a41probe.monitor.ui.components.ProbeButton
 import com.a41probe.monitor.ui.components.ScrollAware
 import com.a41probe.monitor.ui.components.rememberAnimatorScale
 import com.a41probe.monitor.ui.components.rememberHaptics
 import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
-import com.a41probe.monitor.ui.glass.MioGlassSheetSurface
-import com.a41probe.monitor.ui.glass.currentGlassCapability
+import com.a41probe.monitor.ui.mochi.MioHdrConfig
+import com.a41probe.monitor.ui.mochi.MioMochiButton
+import com.a41probe.monitor.ui.mochi.MioMochiPickerRow
+import com.a41probe.monitor.ui.mochi.MioMochiPopover
+import com.a41probe.monitor.ui.mochi.MioMochiSettingRow
+import com.a41probe.monitor.ui.mochi.MioMochiSegmentedRow
+import com.a41probe.monitor.ui.mochi.indexOfHaptic
+import com.a41probe.monitor.ui.mochi.indexOfPalette
 import com.a41probe.monitor.ui.theme.Ink
 import com.a41probe.monitor.ui.theme.Palette
 import com.a41probe.monitor.ui.theme.Palettes
@@ -96,7 +99,8 @@ import com.a41probe.monitor.ui.theme.SpecialTheme
 import com.a41probe.monitor.ui.theme.Specials
 import com.a41probe.monitor.ui.theme.ThemeConfig
 import com.a41probe.monitor.ui.theme.ThemeMode
-import com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect
+import ui.feice.mochi.basic.MochiAlign
+import ui.feice.mochi.theme.MochiHdr
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -135,11 +139,19 @@ private fun readSoc(): String {
 }
 
 private fun readKernel(): String {
-    return try {
-        File("/proc/version").readText().trim()
+    // v4.1.4: Android 16+ / OriginOS 7 对 App 拒读 /proc/version → System.getProperty("os.version") 回退
+    val fromProc = try {
+        File("/proc/version").readText()
             .substringAfter("Linux version ", "")
-            .takeIf { it.isNotBlank() }?.substringBefore(" ")?.let { "Linux $it" } ?: "–"
-    } catch (e: Exception) { "–" }
+            .substringBefore(" ")
+            .trim()
+            .takeIf { it.isNotBlank() }
+    } catch (e: Exception) { null }
+    val version = fromProc ?: System.getProperty("os.version")?.trim()?.takeIf { it.isNotBlank() }
+    // v4.1.4: 设备信息行是「名称 + 值」单行，完整版本串（…-gd489d4ad2a70-abogki…）会把名称挤没，
+    // 这里只保留到内核次版本（去掉 -g<git hash> 段），仍是真实版本前缀，不编造。
+    val short = version?.substringBefore("-g")?.let { if (it.length <= 28) it else it.take(27) + "…" }
+    return if (short != null) "Linux $short" else "–"
 }
 
 private fun readMem(): String {
@@ -477,7 +489,6 @@ private fun launchRootManager(ctx: Context, packageName: String) {
 }
 
 /** 设置：外观 · 提权通道 · 双模式 · 采样 · 数据 · 设备信息 · 关于（BiliPai 分组列表） */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     vm: MonitorViewModel,
@@ -490,12 +501,14 @@ fun SettingsScreen(
     // v0.28.0: 设置页只需权限三态 → privFlow（低频流，整页不再每秒重组）
     val snap by vm.privFlow.collectAsState()
     val ctx = LocalContext.current
-    val cap = currentGlassCapability()
     val listState = rememberLazyListState()
 
     // 外观配置的本地镜像：写入持久化后立即反映到当前页
     var mode by remember { mutableStateOf(ThemeConfig.mode()) }
-    var showModeSheet by remember { mutableStateOf(false) }
+    // v4.1.3：界面动效改为 mochi 弹出层
+    var showMotionPanel by remember { mutableStateOf(false) }
+    // v4.1.3：mochi HDR 高光（默认关；根部 MioHdrHost 读 MioHdrConfig.on 即时生效）
+    var hdrOn by remember { mutableStateOf(MioHdrConfig.on) }
     var palSel by remember { mutableStateOf<Palette>(ThemeConfig.palette()) }
     var artworkSize by remember { mutableStateOf(ThemeConfig.artworkSize()) }
     var textureMode by remember { mutableStateOf(InterfaceTextureConfig.current()) }
@@ -504,6 +517,12 @@ fun SettingsScreen(
     var specSel by remember { mutableStateOf<SpecialTheme>(SpecialConfig.current()) }
     val haptics = rememberHaptics()
     val animScale = rememberAnimatorScale()
+    // 「界面动效」的当前值文案（mochi 弹出层的按钮与面板都要用）
+    val motionLabel = when {
+        animScale <= 0f -> "已关闭"
+        animScale == 1f -> "标准"
+        else -> "×%.1f".format(animScale)
+    }
 
     MioPageScaffold {
         val chrome = LocalMioChromeInsets.current
@@ -528,20 +547,38 @@ fun SettingsScreen(
                     }
                     item {
                         MioPreferenceGroup {
-                            MioChoiceRow(
+                            // v4.1.3：明暗模式 → mochi 选择列表（行尾下拉，三项带勾）
+                            MioMochiPickerRow(
                                 title = "明暗模式",
-                                value = mode.label,
+                                options = ThemeMode.entries.map { it.label },
+                                selectedIndex = mode.ordinal,
+                                onSelect = { idx ->
+                                    val m = ThemeMode.entries[idx]
+                                    mode = m
+                                    ThemeConfig.setMode(ctx, m)
+                                },
                                 subtitle = "跟随系统，或锁定浅色 / 深色",
-                                onClick = { showModeSheet = true },
                             )
-                            PalettePicker(
-                                selected = palSel,
-                                onSelect = { p ->
+                            // v4.1.3：配色预设 → mochi 分段选择器（标签取前两字，全名在下方小字）
+                            MioMochiSegmentedRow(
+                                title = "配色预设",
+                                subtitle = "切换全局强调色与页面底色；温度红 / 橙 / 绿等语义色保持不变，避免影响数据判读",
+                                labels = Palettes.ALL.map { it.label.take(2) },
+                                selectedIndex = indexOfPalette(palSel.id, Palettes.ALL),
+                                onSelect = { idx ->
+                                    val p = Palettes.ALL[idx]
                                     palSel = p
                                     ThemeConfig.set(ctx, p)
                                 },
+                                footer = {
+                                    Text(
+                                        "当前：${palSel.label}",
+                                        color = Ink.tx3,
+                                        fontSize = 12.sp,
+                                    )
+                                },
                             )
-                            SegmentSetting(
+                            MioMochiSegmentedRow(
                                 title = "角色立绘",
                                 subtitle = "关闭 / 小 / 中 / 大（只调大小，不换角色）",
                                 labels = ArtworkSize.entries.map { it.label },
@@ -569,27 +606,102 @@ fun SettingsScreen(
                                     },
                                 )
                             }
-                            SegmentSetting(
+                            // v4.1.3：触感强度 → mochi 分段选择器（保留按住持续震、松手停）
+                            MioMochiSegmentedRow(
                                 title = "触感强度",
                                 subtitle = "按住「轻 / 中 / 重」任意一键可持续震动（松手即停），轻点选中该档",
                                 labels = HAPTIC_LABELS,
-                                selectedIndex = HAPTIC_LEVELS.indexOf(hapticSel).coerceAtLeast(0),
+                                selectedIndex = indexOfHaptic(hapticSel),
                                 onSelect = { idx ->
-                                    hapticSel = HAPTIC_LEVELS[idx]
-                                    MioHaptics.set(ctx, HAPTIC_LEVELS[idx])
+                                    val level = HAPTIC_LEVELS[idx]
+                                    hapticSel = level
+                                    MioHaptics.set(ctx, level)
                                     haptics.press()
                                 },
-                                onPressStart = { idx -> MioHaptics.startHold(ctx, HAPTIC_LEVELS[idx]) },
-                                onPressEnd = { MioHaptics.stopHold(ctx) },
+                                onHoldStart = { idx -> MioHaptics.startHold(ctx, HAPTIC_LEVELS[idx]) },
+                                onHoldEnd = { MioHaptics.stopHold(ctx) },
                             )
-                            MioSettingRow(
+                            // v4.1.4：界面动效 = 普通行 + 只有右侧「值」是 mochi 弹出层触发器（整行其余区域不可点）
+                            MioMochiSettingRow(
                                 title = "界面动效",
-                                value = when {
-                                    animScale <= 0f -> "已关闭"
-                                    animScale == 1f -> "标准"
-                                    else -> "×%.1f".format(animScale)
-                                },
                                 subtitle = "跟随系统「动画时长缩放」，不额外提供开关",
+                            ) {
+                                MioMochiPopover(
+                                    expanded = showMotionPanel,
+                                    onExpandedChange = { showMotionPanel = it },
+                                    buttonMinHeight = 30.dp,
+                                    buttonPadding = PaddingValues(horizontal = 10.dp),
+                                    buttonColor = Ink.panel,
+                                    fillWidth = false,
+                                    align = MochiAlign.End,
+                                    panelContent = {
+                                        Column(Modifier.padding(16.dp)) {
+                                            Text(
+                                                "界面动效",
+                                                color = Ink.tx,
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Spacer(Modifier.height(8.dp))
+                                            Text(
+                                                "跟随系统「动画时长缩放」，不额外提供开关",
+                                                color = Ink.tx2,
+                                                fontSize = 13.sp,
+                                                lineHeight = 18.sp,
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                "当前：$motionLabel",
+                                                color = Ink.tx3,
+                                                fontSize = 12.sp,
+                                            )
+                                            Spacer(Modifier.height(14.dp))
+                                            MioMochiButton(onClick = { showMotionPanel = false }) {
+                                                Text(
+                                                    "知道了",
+                                                    color = Ink.onAccent,
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            motionLabel,
+                                            color = Ink.tx2,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(
+                                            Icons.Rounded.UnfoldMore,
+                                            contentDescription = "界面动效说明",
+                                            tint = Ink.tx3,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            // v4.1.3：mochi HDR 高光（本机不支持时置灰）
+                            val hdrSupported = MochiHdr.supported
+                            val hdrHeadroom = MochiHdr.headroom
+                            MioSwitchRow(
+                                title = "HDR 高光",
+                                checked = hdrOn && hdrSupported,
+                                enabled = hdrSupported,
+                                onCheckedChange = { on ->
+                                    hdrOn = on
+                                    MioHdrConfig.set(ctx, on)
+                                },
+                                subtitle = if (hdrSupported) {
+                                    "mochi 控件的高光按 HDR 亮度渲染（需要 Android 14+ 与 HDR 屏幕）" +
+                                        " · 本机：支持（headroom " +
+                                        "%.2f".format(hdrHeadroom) + "）"
+                                } else {
+                                    "本机/系统未报告支持"
+                                },
                             )
                         }
                     }
@@ -603,16 +715,17 @@ fun SettingsScreen(
                     }
                     item {
                         MioPreferenceGroup {
-                            SegmentSetting(
+                            // v4.1.3：界面质感 → mochi 分段选择器
+                            MioMochiSegmentedRow(
                                 title = "界面质感",
                                 subtitle = "关闭 = 实色；Mio 简版 = 半透卡片 + 简版底栏；全透 = 全透玻璃卡片 + 液态底栏",
                                 labels = InterfaceTexture.entries.map { it.label },
                                 selectedIndex = textureMode.ordinal
                                     .coerceIn(0, InterfaceTexture.entries.lastIndex),
                                 onSelect = { idx ->
-                                    val mode = InterfaceTexture.entries[idx]
-                                    textureMode = mode
-                                    InterfaceTextureConfig.select(ctx, mode)
+                                    val t = InterfaceTexture.entries[idx]
+                                    textureMode = t
+                                    InterfaceTextureConfig.select(ctx, t)
                                 },
                             )
                         }
@@ -660,7 +773,7 @@ fun SettingsScreen(
                                 // v3.14: 显式 Root 授权——等待管理器弹窗，失败时打开管理器
                                 val authScope = rememberCoroutineScope()
                                 ProbeButton(
-                                    text = if (rootBusy) "正在等待 Root 授权…" else "检测并授权 Root",
+                                    text = if (rootBusy) "正在等待授权…" else "检测并授权",
                                     accent = !(rootStatus.isActive || snap.shizukuActive),
                                     onClick = {
                                         if (!rootBusy) {
@@ -916,71 +1029,6 @@ fun SettingsScreen(
             }
         }
     }
-
-    /* ---------------- 明暗模式选择弹层（Miuix 底部弹层 · 液态玻璃） ---------------- */
-    if (showModeSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showModeSheet = false },
-            containerColor = Color.Transparent,
-            scrimColor = Color.Black.copy(alpha = 0.18f),
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            dragHandle = null,
-        ) {
-            ModalWindowBlurBehindEffect(enabled = cap.realtimeBlur, radius = 28.dp)
-            MioGlassSheetSurface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            ) {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 24.dp, bottom = 24.dp),
-                ) {
-                    Text(
-                        "明暗模式",
-                        color = Ink.tx, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "跟随系统时自动响应系统的深色模式设置",
-                        color = Ink.tx2, fontSize = 12.5.sp,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    ThemeMode.entries.forEach { m ->
-                        val selected = m == mode
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    mode = m
-                                    ThemeConfig.setMode(ctx, m)
-                                    showModeSheet = false
-                                }
-                                .padding(horizontal = 12.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                m.label,
-                                color = if (selected) Ink.accent else Ink.tx,
-                                fontSize = 16.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (selected) {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = "已选",
-                                    tint = Ink.accent,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 /* ============================================================
@@ -1009,59 +1057,6 @@ private fun StatusBadgeRow(
         }
         Spacer(Modifier.width(10.dp))
         DotBadge(badgeColor, badgeText)
-    }
-}
-
-/** 配色预设：横排色点 + 选中高亮（沿用 ThemeConfig.set 持久化） */
-@Composable
-private fun PalettePicker(
-    selected: Palette,
-    onSelect: (Palette) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text("配色预设", color = Ink.tx, fontSize = 16.sp)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "切换全局强调色与页面底色；温度红 / 橙 / 绿等语义色保持不变，避免影响数据判读",
-            color = Ink.tx2, fontSize = 12.sp, lineHeight = 16.sp,
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Palettes.ALL.forEach { p ->
-                val sel = p.id == selected.id
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (sel) Ink.accentSoft else Color.Transparent)
-                        .clickable { onSelect(p) }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(p.accent)
-                            .border(
-                                width = if (sel) 2.dp else 1.dp,
-                                color = if (sel) Ink.tx else Ink.stroke,
-                                shape = CircleShape,
-                            ),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        p.label,
-                        color = if (sel) Ink.tx else Ink.tx3,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -1120,55 +1115,6 @@ private fun CharacterPicker(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-/** 三档分段设置行（液态玻璃 / 触感强度共用）：Miuix 行 + 分段胶囊 */
-@Composable
-private fun SegmentSetting(
-    title: String,
-    subtitle: String,
-    labels: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    onPressStart: ((Int) -> Unit)? = null,
-    onPressEnd: (() -> Unit)? = null,
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(title, color = Ink.tx, fontSize = 16.sp)
-        Spacer(Modifier.height(2.dp))
-        Text(subtitle, color = Ink.tx2, fontSize = 12.sp, lineHeight = 16.sp)
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            labels.forEachIndexed { idx, label ->
-                val sel = idx == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (sel) Ink.accent else Ink.panel)
-                        .pointerInput(idx) {
-                            detectTapGestures(
-                                onPress = {
-                                    onPressStart?.invoke(idx)
-                                    tryAwaitRelease()
-                                    onPressEnd?.invoke()
-                                },
-                                onTap = { onSelect(idx) },
-                            )
-                        }
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        color = if (sel) Ink.onAccent else Ink.tx2,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                 }
             }
         }

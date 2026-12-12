@@ -86,7 +86,7 @@ class SnapshotCollector(private val ctx: Context) {
             procStatRaw = bulk.stat
             coreStatRaw = bulk.coreStats
             // v0.28.1: GPU 热区名/编号随平台而异（A41=gpuss-0/1；SM8750 等新平台可能是
-            // gpuss-N 或 gpu*），精确匹配 gpuss-0/1 在 iQOO 上一个都取不到 → GPU 页全空。
+            // gpuss-N 或 gpu*），精确匹配 gpuss-0/1 在某些新平台上一个都取不到 → GPU 页全空。
             // 改为：过滤所有 GPU 热区、只留有有效读数者、按名排序取前两个。
             val gpuZones = bulk.zones.filter {
                 val n = it.name.lowercase()

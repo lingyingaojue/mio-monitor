@@ -82,19 +82,17 @@ import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
 import com.a41probe.monitor.ui.glass.MioChromeInsets
 import com.a41probe.monitor.ui.glass.MioGlassRole
 import com.a41probe.monitor.ui.glass.MioGlassSurface
-import com.a41probe.monitor.ui.glass.scaledGlassFillAlpha
 import com.a41probe.monitor.ui.glass.TopBarHeight
-import com.a41probe.monitor.ui.glass.mioGlassGloss
+import com.a41probe.monitor.ui.mochi.MioMochiIconButton
+import com.a41probe.monitor.ui.mochi.MioMochiScope
+import com.a41probe.monitor.ui.mochi.MioMochiTextButton
 import com.a41probe.monitor.ui.theme.Ink
 import com.a41probe.monitor.ui.theme.Priv
 import com.android.purebilibili.core.ui.AppContentColors
-import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
-import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppCard
 import com.android.purebilibili.core.ui.components.AppCardShape
 import com.android.purebilibili.core.ui.components.AppPreference
-import com.android.purebilibili.core.ui.components.AppPrimaryButton
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
@@ -450,7 +448,7 @@ fun SettingRow(
     }
 }
 
-/** 按钮（旧 API，保留）：主色实底 / 普通浅底 */
+/** 按钮（旧 API，保留）：主色实底 / 普通浅底 —— v4.1.3 起内部换成 mochi 胶囊按钮 */
 @Composable
 fun ProbeButton(
     text: String,
@@ -458,25 +456,12 @@ fun ProbeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (accent) {
-        AppPrimaryButton(text = text, onClick = onClick, modifier = modifier)
-    } else {
-        AppButton(
-            onClick = onClick,
-            modifier = modifier,
-            shape = AppShapes.container(ContainerLevel.Pill),
-            containerColor = Ink.panel,
-            contentColor = Ink.accent,
-        ) {
-            Text(
-                text,
-                color = Ink.accent,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-        }
-    }
+    MioMochiTextButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        accent = accent,
+    )
 }
 
 /* ============================================================
@@ -790,29 +775,15 @@ fun MioPageTopBar(
         progress = 1f,
     ) {
         Box(Modifier.fillMaxSize().padding(top = statusTop, start = 10.dp, end = 10.dp)) {
-            // 48dp 触控目标内放 38dp 玻璃圆钮
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(48.dp)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Ink.glassFill.copy(alpha = scaledGlassFillAlpha(0.20f)))
-                        .mioGlassGloss(CircleShape, lightAlpha = 0.5f, sheenAlpha = 0.10f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "返回",
-                        tint = Ink.tx,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+            // v4.1.3：返回按钮换成 mochi 图标按钮（44dp，mochi 自带 ≥48dp 热区）
+            MioMochiScope {
+                MioMochiIconButton(
+                    onClick = onBack,
+                    contentDescription = "返回",
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    tint = Ink.tx2,
+                )
             }
             Text(
                 title,

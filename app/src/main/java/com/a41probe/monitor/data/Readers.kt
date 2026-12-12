@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.BatteryManager
+import android.os.Build
 import android.util.Log
 import com.a41probe.monitor.BuildConfig
 import com.a41probe.monitor.ui.theme.DataState
@@ -392,6 +393,15 @@ object BatteryReader {
         tech = Sysfs.read("/sys/class/power_supply/battery/technology")
     }
 
+    /** v4.1.4: BatteryManager 属性兜底读取（Android 16+ 收 sysfs 后系统仍提供该接口）。
+     *  API 34+ 用 getLongProperty（避免 int 截断），旧版退回 getIntProperty；
+     *  哨兵值（Long.MIN_VALUE / Int.MIN_VALUE）与任何异常一律视为无效 → null。 */
+    private fun bmProp(bm: BatteryManager, id: Int): Long? = runCatching {
+        val v = if (Build.VERSION.SDK_INT >= 34) bm.getLongProperty(id)
+        else bm.getIntProperty(id).toLong()
+        if (v == Long.MIN_VALUE || v == Int.MIN_VALUE.toLong()) null else v
+    }.getOrNull()
+
     fun read(context: Context, priv: ((String) -> String?)?, rootOn: Boolean, psuOverride: List<PsuLine>? = null): BatteryData {
         val cap = Sysfs.readInt("/sys/class/power_supply/battery/capacity")
         val status = Sysfs.read("/sys/class/power_supply/battery/status")
@@ -423,9 +433,17 @@ object BatteryReader {
         var bmVoltMv: Int? = null
         var bmHealth: String? = null
         var bmTech: String? = null
+        // v4.1.4: sysfs 不可读时的 BatteryManager 兜底（电流 µA 带符号 / 充入电量 µAh / 循环次数）
+        var bmCurrentUa: Long? = null
+        var bmChargeCounterUah: Long? = null
+        var bmCycleCount: Int? = null
         runCatching {
             val bm = context.getSystemService(BatteryManager::class.java)
             if (bm != null) {
+                // props 不依赖广播：CURRENT_NOW 取不到再用 CURRENT_AVERAGE（同为 µA，带符号）
+                bmCurrentUa = bmProp(bm, BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                    ?: bmProp(bm, BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
+                bmChargeCounterUah = bmProp(bm, BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
                 val bi = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                 if (bi != null) {
                     // v0.26.7: 免提权状态兜底（sysfs status 不可读时仍能正确识别充满等状态）
@@ -472,24 +490,34 @@ object BatteryReader {
                         ?.let { if (it > 0) maxChargingCurUa = it }
                     (bi.extras?.get("max_charging_voltage") as? Number)?.toLong()
                         ?.let { if (it > 0) maxChargingVolUv = it }
+                    // v4.1.4: 循环次数（API 34+ 广播提供，缺失为 -1；>0 才收）
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        bi.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1)
+                            .takeIf { it > 0 }?.let { bmCycleCount = it }
+                    }
                 }
             }
         }
 
         val finalCap = cap ?: bmLevel
         val state = if (finalCap == null) DataState.UNAVAILABLE else DataState.OK
+        // v4.1.4: 有效电流原始值（µA 带符号）——sysfs/uevent 可读时优先，否则用 BatteryManager 兜底
+        val effectiveCurUa = mainCurUa ?: bmCurrentUa
+        // sysfs 原始值可能是 mA 或 µA（按量级猜）；BatteryManager 固定 µA（直接换算，避免小电流误判）
+        val effectiveCurA = if (mainCurUa != null) Units.signedCurrentA(mainCurUa)
+            else Units.microCurrentA(bmCurrentUa)
         return BatteryData(
             capacity = finalCap,
             // v0.28.2: 构造时物理范围钳制（脏节点超界→null，不污染 UI/曲线；RAW 字段仍存原值）
             voltage = Units.safeVoltage(mainVoltUv?.div(1_000_000.0) ?: bmVoltMv?.div(1000.0)),
-            currentA = Units.safeCurrent(mainCurUa?.div(1_000_000.0)),
+            currentA = effectiveCurA,
             powerW = powerUw?.div(1_000_000.0)?.takeIf { kotlin.math.abs(it) <= 150.0 },
             tempC = Units.safeTemp(tempRaw?.div(10.0) ?: tempBm),
             tempBmC = tempBm,
             tempBmRaw = tempBmRaw,
             chargeFull = full,
             chargeDesign = design,
-            cycleCount = cycle,
+            cycleCount = cycle ?: bmCycleCount,
             health = health ?: bmHealth,
             status = status ?: bmStatus,
             tech = tech ?: bmTech,
@@ -499,14 +527,14 @@ object BatteryReader {
             inputVoltUv = input?.voltUv,
             inputCurUa = input?.curUa,
             voltageNowUv = mainVoltUv,
-            currentNowUa = mainCurUa,
+            currentNowUa = effectiveCurUa,
             powerNowUw = powerUw,
             tempRaw = tempRaw,
             chargeFullUah = fullRaw,
             chargeDesignUah = designRaw,
             voltageOcvV = ue.ocvUv?.div(1_000_000.0),
             voltageMaxV = ue.vmaxUv?.div(1_000_000.0),
-            chargeCounterUah = ue.chargeCounterUah,
+            chargeCounterUah = ue.chargeCounterUah ?: bmChargeCounterUah?.takeIf { it > 0 },
             chargeControlLimit = ue.ctrlLimit,
             chargeControlLimitMax = ue.ctrlLimitMax,
             maxChargingCurrentUa = maxChargingCurUa,

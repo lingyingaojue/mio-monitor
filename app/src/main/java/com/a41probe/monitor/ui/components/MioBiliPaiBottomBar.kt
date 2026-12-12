@@ -49,6 +49,7 @@ fun MioBiliPaiBottomBar(
             modifier = Modifier.fillMaxWidth().height(56.dp),
             mode = FloatingBottomBarMode.LiquidGlass,
             colors = FloatingBottomBarColors(
+                // v4.1.3-r15：dock 的容器/指示器/选中态也走 HDR（HDR 关时原样）
                 containerColor = Ink.panel,
                 indicatorColor = Ink.accent,
                 contentColor = Ink.tx2,

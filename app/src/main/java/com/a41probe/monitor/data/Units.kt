@@ -43,6 +43,27 @@ object Units {
         return if (raw > 10_000) raw / 1_000_000.0 else raw / 1_000.0
     }
 
+    /** 带符号电流原始值 → A（v4.1.4：BatteryManager 兜底口径，充电正/放电负）。
+     *  |raw| > 10_000 → 视为 µA，÷1e6；否则 → 视为 mA，÷1e3。
+     *  raw == null → null；raw == 0 → 0.0；结果 |A| > 12 → null（脏数据）。
+     *  与 [currentA]（输入侧、只收正）区分：此处保留符号，供充/放判断。 */
+    fun signedCurrentA(raw: Long?): Double? {
+        if (raw == null) return null
+        if (raw == 0L) return 0.0
+        val micro = kotlin.math.abs(raw) > 10_000
+        val a = if (micro) raw / 1_000_000.0 else raw / 1_000.0
+        return a.takeIf { kotlin.math.abs(it) <= 12.0 }
+    }
+
+    /** BatteryManager 电流属性（固定 µA，带符号）→ A。
+     *  与 [signedCurrentA] 的量级猜测区分：这里不做 mA/µA 判断，
+     *  避免小电流（例如充满时 5 mA）被误判成毫安 → 显示成 5 A。 */
+    fun microCurrentA(rawUa: Long?): Double? {
+        if (rawUa == null) return null
+        val a = rawUa / 1_000_000.0
+        return a.takeIf { kotlin.math.abs(it) <= 12.0 }
+    }
+
     // ===== v0.28.2 鲁棒性：物理范围安全钳制（脏数据 → null，不污染 UI/曲线）=====
 
     /** 电压安全范围钳制：手机锂电池 2.5..5.5V，超界返回 null */

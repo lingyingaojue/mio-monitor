@@ -7,8 +7,13 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.database.ContentObserver
+import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.a41probe.monitor.MainActivity
 import com.a41probe.monitor.R
@@ -25,12 +30,25 @@ import kotlinx.coroutines.launch
  * 功能守护前台服务（v3.5，默认关闭）：
  * 每 5s 检查一次"应生效"的调校项，发现被系统重置（OriginOS 会定期清理）就重写。
  * 只在用户开启守护且至少一项功能启用时运行；常驻通知可见、可点击回 App。
+ *
+ * v4.1.2：除 5s 轮询外，额外监听这些 key 的变化——被系统/其它应用改回时立刻重写，
+ * 不再等下一个 5s 周期（OriginOS 7 实测会出现 1~2 秒内被改写的情况）。
  */
 class ToolboxGuardService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var loopJob: Job? = null
     @Volatile private var active = false
+
+    // v4.1.2: 变更监听——被外部改回时立即重写
+    @Volatile private var applying = false
+    private var observedFeatures: List<ToolboxFeature> = emptyList()
+    private val changeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            if (applying) return
+            reapplyNow()
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -46,25 +64,56 @@ class ToolboxGuardService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!active) startLoop()
+        if (!active) startLoop() else syncObservers()
         return START_STICKY
     }
 
     private fun startLoop() {
         active = true
         loopJob?.cancel()
+        syncObservers()
         loopJob = scope.launch {
             while (isActive) {
-                runCatching { ToolboxController.applyEnabledFeatures(this@ToolboxGuardService, notify = false) }
+                reapplyNow()
                 delay(INTERVAL_MS)
             }
         }
         updateNotification()
     }
 
+    /** 立刻检查并把被改掉的 key 写回；带重入保护，避免监听与重写自激。 */
+    private fun reapplyNow() {
+        scope.launch {
+            if (applying) return@launch
+            applying = true
+            try {
+                ToolboxController.applyEnabledFeatures(this@ToolboxGuardService, notify = false)
+                if (ToolboxConfig.enabledFeatures() != observedFeatures) syncObservers()
+            } finally {
+                applying = false
+            }
+        }
+    }
+
+    /** 只监听"应生效"的 key；功能开关变化时重新注册。 */
+    private fun syncObservers() {
+        observedFeatures = ToolboxConfig.enabledFeatures()
+        runCatching { contentResolver.unregisterContentObserver(changeObserver) }
+        observedFeatures.forEach { feature ->
+            keysOf(feature).forEach { key ->
+                val uri = when (key.namespace) {
+                    ToolboxNamespace.GLOBAL -> Settings.Global.getUriFor(key.name)
+                    ToolboxNamespace.SYSTEM -> Settings.System.getUriFor(key.name)
+                }
+                runCatching { contentResolver.registerContentObserver(uri, false, changeObserver) }
+            }
+        }
+    }
+
     override fun onDestroy() {
         active = false
         loopJob?.cancel()
+        runCatching { contentResolver.unregisterContentObserver(changeObserver) }
         scope.cancel()
         super.onDestroy()
     }

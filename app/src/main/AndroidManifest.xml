@@ -47,7 +47,8 @@
         android:label="Mio 澪"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Mio"
-        android:name=".MioApp" android:allowBackup="false">
+        android:name=".MioApp" android:allowBackup="false"
+        android:colorMode="wideColorGamut">
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

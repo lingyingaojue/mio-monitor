@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +48,7 @@ import com.a41probe.monitor.ui.components.MioPageScaffold
 import com.a41probe.monitor.ui.components.ProbeButton
 import com.a41probe.monitor.ui.components.ScrollAware
 import com.a41probe.monitor.ui.components.SpecialFace
+import com.a41probe.monitor.ui.mochi.MioMochiDialogTextButton
 import com.a41probe.monitor.ui.glass.LocalMioChromeInsets
 import com.a41probe.monitor.ui.glass.MioDialogContainerAlpha
 import com.a41probe.monitor.ui.glass.currentGlassCapability
@@ -431,15 +431,18 @@ private fun AddDeviceDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val p = port.toIntOrNull() ?: 0
-                if (host.isNotBlank() && p > 0) onConfirm(host.trim(), p)
-            }) {
-                Text("连接", color = Ink.accent, fontWeight = FontWeight.SemiBold)
-            }
+            // v4.1.3：对话框按钮换成 mochi 文字按钮（结构/顺序/回调不变）
+            MioMochiDialogTextButton(
+                text = "连接",
+                accent = true,
+                onClick = {
+                    val p = port.toIntOrNull() ?: 0
+                    if (host.isNotBlank() && p > 0) onConfirm(host.trim(), p)
+                },
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", color = Ink.tx2) }
+            MioMochiDialogTextButton(text = "取消", onClick = onDismiss, accent = false)
         },
     )
 }

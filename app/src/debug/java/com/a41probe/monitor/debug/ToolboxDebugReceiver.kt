@@ -5,12 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.util.Log
+import com.a41probe.monitor.data.RootBridge
+import com.a41probe.monitor.data.ShizukuBridge
 import com.a41probe.monitor.data.toolbox.FrameInterpolationValue
 import com.a41probe.monitor.data.toolbox.OriginSettingsBridge
 import com.a41probe.monitor.data.toolbox.ToolboxConfig
 import com.a41probe.monitor.data.toolbox.ToolboxFeature
 import com.a41probe.monitor.data.toolbox.ToolboxGuardService
-import com.a41probe.monitor.data.toolbox.keysOf
+import com.a41probe.monitor.data.toolbox.offValuesFor
+import com.a41probe.monitor.data.toolbox.originalValuesFor
 import com.a41probe.monitor.data.toolbox.valuesToWrite
 import kotlinx.coroutines.runBlocking
 
@@ -47,6 +50,9 @@ class ToolboxDebugReceiver : BroadcastReceiver() {
 
     private fun handle(context: Context, intent: Intent): String {
         val action = intent.getStringExtra("action") ?: return "no action"
+        // v4.1.2: 冷启动（进程刚被广播拉起）时 Shizuku binder 还没就绪，
+        // 调试钩子直接写会失败；这里等最多 3 秒，让自动化测试不误报。
+        awaitPrivilegedChannel()
         return when (action) {
             "enable", "disable" -> {
                 val feature = featureOf(intent.getStringExtra("feature")) ?: return "bad feature"
@@ -58,7 +64,8 @@ class ToolboxDebugReceiver : BroadcastReceiver() {
                         ToolboxConfig.refreshTarget(),
                     )
                 } else {
-                    keysOf(feature).associateWith { null }
+                    // v4.1.2: 关闭时 vivo 刷新率 key 写回原值，不删除
+                    offValuesFor(feature) { ToolboxConfig.originalValue(it) }
                 }
                 val outcome = runBlocking { OriginSettingsBridge.writeFeature(context, feature, values) }
                 if (outcome.ok) ToolboxConfig.setFeatureEnabled(feature, enable)
@@ -68,13 +75,11 @@ class ToolboxDebugReceiver : BroadcastReceiver() {
                 val toOriginal = intent.getBooleanExtra("original", false)
                 var errors = 0
                 ToolboxFeature.entries.forEach { feature ->
+                    // v4.1.2: 与界面走同一套还原语义——vivo 刷新率 key 写回原值而不是删除
                     val values = if (toOriginal) {
-                        keysOf(feature).associateWith { key ->
-                            val original = ToolboxConfig.originalValue(key)
-                            if (original != null && original.first) original.second else null
-                        }
+                        originalValuesFor(feature) { ToolboxConfig.originalValue(it) }
                     } else {
-                        keysOf(feature).associateWith { null }
+                        offValuesFor(feature) { ToolboxConfig.originalValue(it) }
                     }
                     val outcome = runBlocking { OriginSettingsBridge.writeFeature(context, feature, values) }
                     if (outcome.ok) ToolboxConfig.setFeatureEnabled(feature, false) else errors++
@@ -139,6 +144,17 @@ class ToolboxDebugReceiver : BroadcastReceiver() {
 
     private fun featureOf(id: String?): ToolboxFeature? =
         ToolboxFeature.entries.firstOrNull { it.id == id }
+
+    /** 等 Shizuku/Root 至少有一个可用（最多 3 秒），避免冷启动时误判成"写入失败"。 */
+    private fun awaitPrivilegedChannel() {
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (System.currentTimeMillis() < deadline) {
+            if (ShizukuBridge.authorized || RootBridge.available) return
+            ShizukuBridge.refresh()
+            if (ShizukuBridge.authorized) return
+            Thread.sleep(200L)
+        }
+    }
 
     companion object {
         const val ACTION = "com.a41probe.monitor.DEBUG_TOOLBOX"

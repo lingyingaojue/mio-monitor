@@ -16,8 +16,8 @@ android {
         applicationId = "com.a41probe.monitor"
         minSdk = 26
         targetSdk = 37
-        versionCode = 450
-        versionName = "3.15.0"
+        versionCode = 474
+        versionName = "4.1.4"
     }
 
     buildTypes {
@@ -82,6 +82,10 @@ dependencies {
     implementation(libs.miuix.icons)
     // v3.8: PrismalAGSL 卡片液态玻璃（backdrop 采样 + lens 折射 + 色散）
     implementation(libs.prismal.glass)
+
+    // v4.1.3: mochi-compose（iOS/MD3E 风控件，Apache-2.0）+ 不可变集合
+    implementation(libs.mochi.compose)
+    implementation(libs.kotlinx.collections.immutable)
 
     // Shizuku（提权通道，行为不变）
     implementation("dev.rikka.shizuku:api:12.2.0")

@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -38,10 +40,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -64,14 +68,25 @@ import com.a41probe.monitor.ui.glass.LocalMioChromeBackdrop
 import com.a41probe.monitor.ui.glass.LocalMioGlass
 import com.a41probe.monitor.ui.glass.MioGlassRole
 import com.a41probe.monitor.ui.glass.MioGlassSurface
-import com.a41probe.monitor.ui.glass.scaledGlassFillAlpha
 import com.a41probe.monitor.ui.glass.TopBarHeight
 import com.a41probe.monitor.ui.glass.mioGlassGloss
+import com.a41probe.monitor.ui.mochi.MioMochiAnchorPopover
+import com.a41probe.monitor.ui.mochi.MioMochiIconButton
+import com.a41probe.monitor.ui.mochi.MioMochiScope
+import com.a41probe.monitor.ui.mochi.PrivPopoverPanel
 import com.a41probe.monitor.ui.theme.Ink
 import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiAlign
 
 /** 底部导航项：图标 + 文案（BiliPai 底部 dock 的 5 项结构） */
 data class MioTabItem(val label: String, val icon: ImageVector)
+
+/**
+ * 顶栏齿轮的横向偏移（v4.1.3-r8）：
+ * 徽章簇起点固定在左侧、末端的 Row end padding 只有 10dp，但齿轮实际离右沿约 53dp；
+ * 用 offset 把它右移 41dp，让可见圆盘右缘落在距屏幕右沿约 12dp，且不影响徽章簇与标题的布局。
+ */
+private val GearOffsetX = 41.dp
 
 /**
  * 主 tab 顶栏（v3.1 真玻璃）：
@@ -102,6 +117,28 @@ fun MioTopBar(
     val ageMs = if (lastSuccessAt > 0) (nowMs - lastSuccessAt).coerceAtLeast(0) else Long.MAX_VALUE
     val fresh = ageMs < 3000
     val animScale = rememberAnimatorScale()
+
+    // v4.1.3：权限徽章 = mochi 弹出层（面板开关状态放在顶栏这一层，跨秒重组不丢）
+    var privOpen by remember { mutableStateOf(false) }
+    val privLabel = when {
+        rootAvailable -> "Root"
+        authorized -> "Shizuku"
+        serviceUp -> "待授权"
+        else -> "免提权"
+    }
+    val privDot = when {
+        rootAvailable -> Ink.warn
+        authorized -> Ink.ok
+        serviceUp -> Ink.warn
+        else -> Ink.off
+    }
+    // 原 PrivGuideSheet 主按钮的四种文案，迁到这里当「当前状态一句」
+    val privStatus = when {
+        rootAvailable -> "Root 已激活 · 全参数可读"
+        authorized -> "Shizuku 已激活 · 前往设置查看"
+        serviceUp -> "服务运行中 · 立即去授权"
+        else -> "前往设置页发起授权"
+    }
 
     MioGlassSurface(
         modifier = modifier.fillMaxWidth().height(statusTop + TopBarHeight),
@@ -150,13 +187,38 @@ fun MioTopBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.clickable(onClick = onStatusClick)) {
-                    when {
-                        rootAvailable -> DotBadge(Ink.warn, "Root")
-                        authorized -> DotBadge(Ink.ok, "Shizuku")
-                        serviceUp -> DotBadge(Ink.warn, "待授权")
-                        else -> DotBadge(Ink.off, "免提权")
+                // v4.1.3：权限徽章 = 胶囊做锚点 + mochi 锚点式弹出层。
+                // 注意：0.3.0 的 MochiPopoverBox 在展开时会连同 anchor 槽的内容一起隐藏，
+                // 所以这里放「同尺寸的透明占位」给 mochi 定位，真正可见的胶囊画在上面一层，
+                // 展开期间徽章始终可见、可再次点击收起。
+                Box {
+                    MioMochiAnchorPopover(
+                        expanded = privOpen,
+                        onExpandedChange = { privOpen = it },
+                        align = MochiAlign.End,
+                        panelContent = {
+                            PrivPopoverPanel(
+                                statusText = privStatus,
+                                onGoSettings = {
+                                    privOpen = false
+                                    onStatusClick()
+                                },
+                            )
+                        },
+                    ) {
+                        PrivBadgePill(
+                            label = privLabel,
+                            dot = privDot,
+                            onClick = null,
+                            invisible = true,
+                        )
                     }
+                    PrivBadgePill(
+                        label = privLabel,
+                        dot = privDot,
+                        onClick = { privOpen = !privOpen },
+                        invisible = false,
+                    )
                 }
                 val stale = !fresh && ageMs != Long.MAX_VALUE && ageMs > 10_000
                 val badgeAlpha = if (stale && animScale > 0f) {
@@ -182,28 +244,16 @@ fun MioTopBar(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            // 玻璃圆形齿轮（内层玻璃-lite：不再嵌套第二层模糊）
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable(onClick = onSettingsClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Ink.glassFill.copy(alpha = scaledGlassFillAlpha(0.20f)))
-                        .mioGlassGloss(CircleShape, lightAlpha = 0.5f, sheenAlpha = 0.10f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.Settings,
-                        contentDescription = "设置",
-                        tint = Ink.tx2,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
+            // v4.1.3：齿轮换成 mochi 图标按钮（mochi 主题只包这一小块，玻璃顶栏不动）
+            // v4.1.3-r8：齿轮右移，使可见圆盘右缘距屏幕右沿约 12dp（用户要求，徽章簇/标题/机型不动）
+            MioMochiScope {
+                MioMochiIconButton(
+                    onClick = onSettingsClick,
+                    contentDescription = "设置",
+                    modifier = Modifier.offset(x = GearOffsetX),
+                    icon = Icons.Rounded.Settings,
+                    tint = Ink.tx2,
+                )
             }
         }
     }
@@ -348,5 +398,44 @@ fun MioBottomDock(
                 }
             }
         }
+    }
+}
+
+/**
+ * 顶栏权限胶囊：圆点 + 状态文字。
+ *
+ * [invisible] = true 的那份给 mochi 的锚点槽做定位用（0.3.0 的 MochiPopoverBox 展开时会隐藏
+ * 锚点内容，所以可见的胶囊由调用点画在它上面一层）；[onClick] 为 null 时不接收点击。
+ */
+@Composable
+private fun PrivBadgePill(
+    label: String,
+    dot: Color,
+    onClick: (() -> Unit)?,
+    invisible: Boolean,
+) {
+    Row(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 30.dp)
+            .then(if (invisible) Modifier.alpha(0f) else Modifier)
+            .clip(CircleShape)
+            .background(Ink.panel)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(dot),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            color = Ink.tx,
+            fontSize = 11.sp,
+            maxLines = 1,
+        )
     }
 }

@@ -24,6 +24,10 @@ object ToolboxController {
         val rawLine: String,
         val busy: Boolean = false,
         val error: String? = null,
+        /** v4.1.2: 写入后实测到的系统刷新率（仅高刷锁定有值）。 */
+        val observedHz: Float? = null,
+        /** v4.1.2: 写进去了但系统没照做时的说明（例如系统仍是 60Hz）。 */
+        val notApplied: Boolean = false,
     )
 
     data class UiState(
@@ -42,6 +46,8 @@ object ToolboxController {
         val message: String? = null,
         val lastRefreshAt: Long = 0L,
         val backupsExist: Boolean = false,
+        /** v4.1.2: 最近一次写高刷锁定后实测到的屏幕刷新率。 */
+        val observedHz: Float? = null,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -72,9 +78,19 @@ object ToolboxController {
     private suspend fun refreshNow(ctx: Context, clearMessage: Boolean = true) {
         val supported = isOriginTuningSupported()
         val channel = OriginSettingsBridge.channelStatus(ctx)
+        // v4.1.2: 高刷锁定的"当前实际值"每次刷新都重新读一次，
+        // 这样被系统按回 60Hz 时页面会说实话，而不是沿用上次写入时的采样。
+        val liveHz = currentModeHz(ctx)
         val features = ToolboxFeature.entries.map { feature ->
             val values = if (supported) OriginSettingsBridge.readValues(ctx, feature) else emptyMap()
-            buildFeatureUi(ctx, feature, values, busy = false, error = null)
+            val observed = if (feature == ToolboxFeature.REFRESH_LOCK) {
+                liveHz ?: _state.value.observedHz
+            } else {
+                null
+            }
+            buildFeatureUi(
+                ctx, feature, values, busy = false, error = null, observedHz = observed,
+            )
         }
         _state.value = _state.value.copy(
             supported = supported,
@@ -98,6 +114,7 @@ object ToolboxController {
         values: Map<String, String?>,
         busy: Boolean,
         error: String?,
+        observedHz: Float? = null,
     ): FeatureUi {
         val on = resolveFeatureOn(feature, values)
         val state = when {
@@ -106,6 +123,10 @@ object ToolboxController {
             values.values.all { it == null } -> ToolboxFeatureState.ABSENT
             else -> ToolboxFeatureState.OFF
         }
+        // v4.1.2: 写进去了但系统没照做（仍停在 60Hz 一档）要说出来；
+        // 144Hz 模式下静止画面会自适应跑 120Hz，这不算失败（见 isRefreshActuallyApplied）。
+        val notApplied = feature == ToolboxFeature.REFRESH_LOCK && on &&
+            observedHz != null && !isRefreshActuallyApplied(observedHz)
         return FeatureUi(
             feature = feature,
             desired = ToolboxConfig.featureEnabled(feature),
@@ -114,6 +135,8 @@ object ToolboxController {
             rawLine = rawSummary(feature, values),
             busy = busy,
             error = error,
+            observedHz = observedHz,
+            notApplied = notApplied,
         )
     }
 
@@ -133,9 +156,14 @@ object ToolboxController {
             }
         }
         ToolboxFeature.REFRESH_LOCK -> {
-            val min = values["system.min_refresh_rate"]
-            val peak = values["system.peak_refresh_rate"]
-            "min=${min ?: "默认"} / peak=${peak ?: "默认"}"
+            val vivoMode = values[readKeyId(VIVO_REFRESH_KEY)]
+            if (vivoMode != null) {
+                "系统刷新率设置：$vivoMode（vivo_screen_refresh_rate_mode）"
+            } else {
+                val min = values["system.min_refresh_rate"]
+                val peak = values["system.peak_refresh_rate"]
+                "min=${min ?: "默认"} / peak=${peak ?: "默认"}"
+            }
         }
         ToolboxFeature.VISUAL_ENHANCE -> {
             val v = values["system.gamecube_hawkeye_effective"]
@@ -149,19 +177,34 @@ object ToolboxController {
 
     /* ---------------- 写操作 ---------------- */
 
+    /**
+     * v4.1.2: 「关闭/恢复」时要写的值。
+     * vivo 的刷新率 key 不能删（删了系统刷新率设置会失去落点），要写回首次写入前的原值。
+     */
+    private fun offValues(feature: ToolboxFeature): Map<ToolboxKey, String?> =
+        offValuesFor(feature) { ToolboxConfig.originalValue(it) }
+
+    private fun originalValues(feature: ToolboxFeature): Map<ToolboxKey, String?> =
+        originalValuesFor(feature) { ToolboxConfig.originalValue(it) }
+
     fun setFeature(ctx: Context, feature: ToolboxFeature, enable: Boolean) {
         scope.launch {
             _state.value = _state.value.copy(busy = true, message = null)
             val values: Map<ToolboxKey, String?> = if (enable) {
                 valuesToWrite(feature, ToolboxConfig.interpolation(), ToolboxConfig.refreshTarget())
             } else {
-                keysOf(feature).associateWith { null }
+                offValues(feature)
             }
             val outcome = OriginSettingsBridge.writeFeature(ctx, feature, values)
             if (outcome.ok) {
                 ToolboxConfig.setFeatureEnabled(feature, enable)
             } else {
                 ToolboxConfig.setFeatureEnabled(feature, false)
+            }
+            if (feature == ToolboxFeature.REFRESH_LOCK) {
+                _state.value = _state.value.copy(
+                    observedHz = if (enable) outcome.observedHz ?: _state.value.observedHz else null,
+                )
             }
             refreshNow(ctx)
             _state.value = _state.value.copy(
@@ -213,7 +256,7 @@ object ToolboxController {
         val values = if (enable) {
             valuesToWrite(feature, ToolboxConfig.interpolation(), ToolboxConfig.refreshTarget())
         } else {
-            keysOf(feature).associateWith { null }
+            offValues(feature)
         }
         val outcome = OriginSettingsBridge.writeFeature(ctx, feature, values)
         refreshNow(ctx)
@@ -231,25 +274,18 @@ object ToolboxController {
             var lastError: String? = null
             ToolboxFeature.entries.forEach { feature ->
                 val values: Map<ToolboxKey, String?> = if (toOriginal) {
-                    keysOf(feature).associateWith { key ->
-                        val original = ToolboxConfig.originalValue(key)
-                        when {
-                            original == null -> null
-                            original.first -> original.second
-                            else -> null
-                        }
-                    }
+                    originalValues(feature)
                 } else {
-                    keysOf(feature).associateWith { null }
+                    offValues(feature)
                 }
                 val outcome = OriginSettingsBridge.writeFeature(ctx, feature, values)
-                if (!outcome.ok) {
-                    ok = false
-                    lastError = outcome.error
-                }
-                if (ok) {
+                if (outcome.ok) {
+                    // v4.1.2: 按每项自己的结果复位，不用累计标志（前面失败会漏掉后面成功的项）
                     ToolboxConfig.setFeatureEnabled(feature, false)
                     if (!toOriginal) ToolboxConfig.clearBackups(feature)
+                } else {
+                    ok = false
+                    lastError = outcome.error
                 }
             }
             refreshNow(ctx)
@@ -324,6 +360,15 @@ object ToolboxController {
     fun currentRefreshHz(ctx: Context): Float? = try {
         val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
         dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** v4.1.2: 当前显示模式（不是自适应瞬时值），用来判断高刷锁定有没有被系统按回去。 */
+    private fun currentModeHz(ctx: Context): Float? = try {
+        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+        val display = dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+        display?.mode?.refreshRate ?: display?.refreshRate
     } catch (_: Throwable) {
         null
     }

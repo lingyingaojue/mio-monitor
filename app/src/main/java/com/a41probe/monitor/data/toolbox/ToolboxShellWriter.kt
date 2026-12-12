@@ -7,7 +7,7 @@ import android.os.IBinder
 /**
  * 【Shizuku / Root shell 通道的直写器】（v3.5 真机适配）
  *
- * 背景（iQOO Neo10 Pro+ / Android 17 实测）：
+ * 背景（OriginOS / Android 17 实测）：
  *  - vivo 的 `settings put` 会静默丢弃（exit=0）；
  *  - Android 17 的 `content insert --bind` 不接受含冒号的值（插帧 `1:1:0:30:120` 报 Binding not well formed）；
  *  - App 进程只有 WRITE_SECURE_SETTINGS，直写 system 命名空间会被 SettingsProvider 拒绝
