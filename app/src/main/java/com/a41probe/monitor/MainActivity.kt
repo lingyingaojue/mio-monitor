@@ -94,6 +94,7 @@ import com.a41probe.monitor.ui.screens.BatteryScreen
 import com.a41probe.monitor.ui.screens.CpuScreen
 import com.a41probe.monitor.ui.screens.DashboardScreen
 import com.a41probe.monitor.ui.screens.GpuScreen
+import com.a41probe.monitor.ui.screens.LicenseScreen
 import com.a41probe.monitor.ui.screens.MonitorScreen
 import com.a41probe.monitor.ui.screens.RemoteDetailScreen
 import com.a41probe.monitor.ui.screens.SensorsScreen
@@ -112,7 +113,8 @@ import kotlinx.coroutines.delay
 enum class Screen(val label: String) {
     DASH("仪表盘"), CPU("CPU"), GPU("GPU"), BAT("电池"), THERM("温度"),
     SENS("传感器"), SET("设置"),
-    AGENT("被监控"), MONITOR("监控"), RDETAIL("设备详情"), TOOLBOX("实验功能")
+    AGENT("被监控"), MONITOR("监控"), RDETAIL("设备详情"), TOOLBOX("实验功能"),
+    LICENSE("开源许可")
 }
 
 /** 5 个主 tab（BiliPai 底栏设计：5 项 + 悬浮 dock） */
@@ -126,7 +128,7 @@ private val MAIN_TABS = MAIN_TAB_SCREENS.toSet()
 /** 返回键策略：页面逐级返回，tab 页交给系统退出。 */
 internal fun backTarget(screen: Screen, settingsReturn: Screen): Screen = when (screen) {
     Screen.RDETAIL -> Screen.MONITOR
-    Screen.SENS, Screen.AGENT, Screen.MONITOR, Screen.TOOLBOX -> Screen.SET
+    Screen.SENS, Screen.AGENT, Screen.MONITOR, Screen.TOOLBOX, Screen.LICENSE -> Screen.SET
     Screen.SET -> settingsReturn
     else -> Screen.DASH
 }
@@ -301,6 +303,7 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
                             onOpenMonitor = { screen = Screen.MONITOR },
                             onShowOnboarding = { showOnboarding = true },
                             onOpenToolbox = { screen = Screen.TOOLBOX },
+                            onOpenLicense = { screen = Screen.LICENSE },
                         )
                         Screen.AGENT -> AgentScreen(vm)
                         Screen.MONITOR -> MonitorScreen(
@@ -310,6 +313,7 @@ fun MainScreen(vm: MonitorViewModel = viewModel()) {
                             deviceKey = remoteKey,
                         )
                         Screen.TOOLBOX -> ToolboxScreen(onBack = { screen = Screen.SET })
+                        Screen.LICENSE -> LicenseScreen()
                     }
                 }
             }
@@ -443,6 +447,7 @@ private fun pageTitleFor(s: Screen): String = when (s) {
     Screen.MONITOR -> "监控端"
     Screen.RDETAIL -> "设备详情"
     Screen.TOOLBOX -> "实验功能"
+    Screen.LICENSE -> "开源许可"
     else -> ""
 }
 

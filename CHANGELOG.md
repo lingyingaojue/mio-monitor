@@ -1,5 +1,12 @@
 # 更新日志
 
+## v4.1.5
+
+- 设置 → 关于 新增**「开源许可」**页：本应用 GPL-3.0 / 上游 MIT / 第三方组件（BiliPai、Miuix、mochi-compose、Haze、PrismalAGSL、Compose/AndroidX、Kotlin/kotlinx、Shizuku）与素材说明，并注明完整许可文本位置与项目地址；
+- `THIRD_PARTY_NOTICES.md` 补 mochi-compose、kotlinx-collections-immutable；开发文档新增 §7.21；
+- 其余功能与 v4.1.4 相同；v3.15.0 → v4.1.4 的全部变化见 `docs/releases/v4.1.4.md`；
+- 版本号 4.1.5 / versionCode 475（可覆盖安装 4.1.4，数据保留）。
+
 ## v4.1.4
 
 - 修复 Android 16+ / OriginOS 7 收紧 sysfs 后「好多数据读不到」：

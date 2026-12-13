@@ -497,6 +497,7 @@ fun SettingsScreen(
     onOpenMonitor: () -> Unit = {},
     onShowOnboarding: () -> Unit = {},
     onOpenToolbox: () -> Unit = {},
+    onOpenLicense: () -> Unit = {},
 ) {
     // v0.28.0: 设置页只需权限三态 → privFlow（低频流，整页不再每秒重组）
     val snap by vm.privFlow.collectAsState()
@@ -1015,6 +1016,16 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                    item {
+                        MioPreferenceGroup {
+                            MioChoiceRow(
+                                title = "开源许可",
+                                value = "查看",
+                                subtitle = "GPL-3.0 · 上游 MIT · 第三方组件与素材说明",
+                                onClick = onOpenLicense,
+                            )
                         }
                     }
                     item {

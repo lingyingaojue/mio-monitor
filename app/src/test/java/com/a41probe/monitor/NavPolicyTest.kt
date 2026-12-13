@@ -17,7 +17,7 @@ class NavPolicyTest {
 
     @Test
     fun subPagesBackToSettings() {
-        for (page in listOf(Screen.SENS, Screen.AGENT, Screen.MONITOR)) {
+        for (page in listOf(Screen.SENS, Screen.AGENT, Screen.MONITOR, Screen.TOOLBOX, Screen.LICENSE)) {
             assertEquals(Screen.SET, backTarget(page, Screen.DASH))
         }
     }

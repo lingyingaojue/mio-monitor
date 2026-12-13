@@ -34,9 +34,9 @@ Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku
 
 [![Download latest](https://img.shields.io/badge/下载最新版-GitHub%20Releases-4C8BF5?style=for-the-badge&logo=github)](https://github.com/lingyingaojue/mio-monitor/releases/latest)
 
-- 最新版本：**v4.1.4**（versionCode 474）
-- APK：`Mio-4.1.4-debug.apk`
-- 本版重点：Android 16+ / OriginOS 7 上，电池电流、功率、充入电量、循环次数与内核版本重新可读；被系统锁死、只有 Root 能读的项（GPU 占用/频率、设计容量等）仍显示「–」，详见 [v4.1.4 说明](docs/releases/v4.1.4.md)
+- 最新版本：**v4.1.5**（versionCode 475）
+- APK：`Mio-4.1.5-debug.apk`
+- 本版新增：设置 → 关于 → **开源许可**（本应用 GPL-3.0 / 上游 MIT / 第三方组件与素材说明）；v3.15.0 → v4.1.4 的全部变化见 [v4.1.4 说明](docs/releases/v4.1.4.md)
 - 系统要求：Android 8.0（API 26）及以上
 - **安装前请卸载官方 Mio 或其他签名的 Mio**：本包与官方版同为 `com.a41probe.monitor`，但不使用官方签名，覆盖安装会签名冲突；卸载会清除应用数据。
 
