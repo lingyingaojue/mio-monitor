@@ -36,7 +36,12 @@ Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku
 
 - 最新版本：**v4.1.5**（versionCode 475）
 - APK：`Mio-4.1.5-debug.apk`
-- 本版新增：设置 → 关于 → **开源许可**（本应用 GPL-3.0 / 上游 MIT / 第三方组件与素材说明）；v3.15.0 → v4.1.4 的全部变化见 [v4.1.4 说明](docs/releases/v4.1.4.md)
+- 本版更新（相对上一个发布版 v3.15.0）：
+  - 设置里的明暗模式改成下拉，配色预设 / 角色立绘 / 触感强度 / 界面质感改成四段等宽选择条，界面动效改成弹层；
+  - 顶栏齿轮与权限胶囊、整页返回按钮、对话框按钮全部换新；
+  - OriginOS 调校修复；新系统上电池电流 / 功率 / 充入电量 / 循环次数、内核版本恢复显示；
+  - 新增「设置 → 关于 → 开源许可」页。
+  - 截图与完整清单见 [v4.1.5 发布页](https://github.com/lingyingaojue/mio-monitor/releases/tag/v4.1.5)
 - 系统要求：Android 8.0（API 26）及以上
 - **安装前请卸载官方 Mio 或其他签名的 Mio**：本包与官方版同为 `com.a41probe.monitor`，但不使用官方签名，覆盖安装会签名冲突；卸载会清除应用数据。
 
@@ -56,11 +61,17 @@ Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku
 
 ## 截图
 
-| 权限与 Root | 实验功能 · Monster+ |
+| 设置 · 外观 | 明暗模式 |
 |:---:|:---:|
-| <img src="docs/screenshots/v315/root-settings.jpg" width="260" /> | <img src="docs/screenshots/v315/monster-plus.jpg" width="260" /> |
+| <img src="docs/screenshots/v415/01-appearance.jpg" width="260" /> | <img src="docs/screenshots/v415/02-mode-dropdown.jpg" width="260" /> |
 
-<sub>Monster+ 为 Root 专用实验功能，默认关闭；具体表现取决于 vivo/iQOO 系统版本。</sub>
+| 界面动效 | 实验功能 · 选择列表 |
+|:---:|:---:|
+| <img src="docs/screenshots/v415/03-motion.jpg" width="260" /> | <img src="docs/screenshots/v415/04-experiment.jpg" width="260" /> |
+
+| 电池（读数恢复） | 开源许可 |
+|:---:|:---:|
+| <img src="docs/screenshots/v415/05-battery.jpg" width="260" /> | <img src="docs/screenshots/v415/06-license-top.jpg" width="260" /> |
 
 ## 权限
 
