@@ -59,6 +59,14 @@ Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku
 - **数据导出**：CSV 分 META / RAW / RENDERED 三段，保留内核原始单位与来源路径。
 - **外观**：BiliPai / Miuix 液态玻璃界面，三种主题与独立角色 / 配色设置，支持关闭玻璃效果。
 
+## 实测环境
+
+- 机型：**iQOO Neo10 Pro+**（型号 V2463A）
+- 系统：Android 17 / OriginOS 7（Funtouch OS 17.0）· PD2463E_A_17.2.10.3.W10
+- 提权：Shizuku 授权，无 Root
+
+上面的数据都在该机型上逐项核对；其它机型未逐项验证，读数以系统实际回报为准，读不到的项显示「–」。
+
 ## 截图
 
 | 设置 · 外观 | 明暗模式 |
@@ -72,6 +80,10 @@ Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku
 | 电池（读数恢复） | 开源许可 |
 |:---:|:---:|
 | <img src="docs/screenshots/v415/05-battery.jpg" width="260" /> | <img src="docs/screenshots/v415/06-license-top.jpg" width="260" /> |
+
+| 开源许可 · 完整文本 | 设置 · 设备信息与关于 |
+|:---:|:---:|
+| <img src="docs/screenshots/v415/07-license-bottom.jpg" width="260" /> | <img src="docs/screenshots/v415/08-settings-about.jpg" width="260" /> |
 
 ## 权限
 
