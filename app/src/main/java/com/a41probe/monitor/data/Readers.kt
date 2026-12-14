@@ -83,13 +83,13 @@ object ShizukuBridge {
     }
 
     /** 执行一条 shell 命令（shell 域），带超时；返回输出；失败/超时返回 null */
-    fun exec(cmd: String): String? {
+    fun exec(cmd: String, timeoutMs: Long = EXEC_TIMEOUT_MS): String? {
         if (!active || !authorized) return null
         // v20.12(S1-6): per-call 持有自身进程，超时只销毁自己，不误杀并发 exec
         val holder = java.util.concurrent.atomic.AtomicReference<ShizukuRemoteProcess?>()
         val future = EXEC_POOL.submit(java.util.concurrent.Callable<String?> { runExec(cmd, holder) })
         return try {
-            future.get(EXEC_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            future.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (t: Throwable) {
             future.cancel(true)
             // S2: 只销毁当前超时的进程（关闭管道 → 阻塞 read 立即 EOF）

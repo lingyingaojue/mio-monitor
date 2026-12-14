@@ -143,6 +143,11 @@ private fun tabItems(): List<MioTabItem> = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        com.a41probe.monitor.data.toolbox.ToolboxController.onAppForeground(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashCatcher.install(this)

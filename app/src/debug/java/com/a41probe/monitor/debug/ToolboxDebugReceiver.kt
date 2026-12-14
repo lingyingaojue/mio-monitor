@@ -3,155 +3,74 @@ package com.a41probe.monitor.debug
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.provider.Settings
 import android.util.Log
 import com.a41probe.monitor.data.RootBridge
 import com.a41probe.monitor.data.ShizukuBridge
-import com.a41probe.monitor.data.toolbox.FrameInterpolationValue
-import com.a41probe.monitor.data.toolbox.OriginSettingsBridge
+import com.a41probe.monitor.data.toolbox.INTERPOLATION_PRESETS
 import com.a41probe.monitor.data.toolbox.ToolboxConfig
+import com.a41probe.monitor.data.toolbox.ToolboxController
 import com.a41probe.monitor.data.toolbox.ToolboxFeature
-import com.a41probe.monitor.data.toolbox.ToolboxGuardService
-import com.a41probe.monitor.data.toolbox.offValuesFor
-import com.a41probe.monitor.data.toolbox.originalValuesFor
-import com.a41probe.monitor.data.toolbox.valuesToWrite
+import com.a41probe.monitor.data.toolbox.SuperResolutionLevel
 import kotlinx.coroutines.runBlocking
+import java.io.File
 
 /**
- * 【仅 debug 包】OriginOS 调校的 ADB 自动化测试钩子（不参与 release 构建）。
+ * 仅 debug 包：把 ADB 自动化请求交给与界面完全相同的串行控制器，不再复制一套写入/恢复逻辑。
  *
- * 用法示例：
  *   adb shell am broadcast -a com.a41probe.monitor.DEBUG_TOOLBOX \
- *     -n com.a41probe.monitor/.debug.ToolboxDebugReceiver \
- *     --es action enable --es feature touch_boost
- *
- * action：enable / disable / restore / guard / setinterp / setrefresh
- * feature：touch_boost / frame_interpolation / refresh_lock / visual_enhance
+ *     -n com.a41probe.monitor/.debug.ToolboxDebugReceiver --es action enable --es feature touch_boost
  */
 class ToolboxDebugReceiver : BroadcastReceiver() {
-
-    private val tag = "ToolboxDebug"
-
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION) return
         ToolboxConfig.ensureInit(context)
         val pending = goAsync()
         Thread {
-            try {
-                val result = handle(context, intent)
-                Log.i(tag, "result=$result")
-            } catch (t: Throwable) {
-                Log.e(tag, "failed", t)
-            } finally {
-                pending.finish()
-            }
+            val result = runCatching { runBlocking { handle(context.applicationContext, intent) } }
+                .getOrElse { "failed:${it.javaClass.simpleName}:${it.message}" }
+            // vivo 会过滤第三方 logcat；异步结果落到应用私有文件，供 `run-as cat` 取回。
+            runCatching { File(context.filesDir, "toolbox_debug.txt").writeText(result) }
+            Log.i("ToolboxDebug", result)
+            pending.finish()
         }.start()
     }
 
-    private fun handle(context: Context, intent: Intent): String {
+    private suspend fun handle(context: Context, intent: Intent): String {
         val action = intent.getStringExtra("action") ?: return "no action"
-        // v4.1.2: 冷启动（进程刚被广播拉起）时 Shizuku binder 还没就绪，
-        // 调试钩子直接写会失败；这里等最多 3 秒，让自动化测试不误报。
-        awaitPrivilegedChannel()
+        if (action != "state") awaitPrivilegedChannel()
         return when (action) {
             "enable", "disable" -> {
-                val feature = featureOf(intent.getStringExtra("feature")) ?: return "bad feature"
+                val id = intent.getStringExtra("feature")
+                val feature = ToolboxFeature.entries.firstOrNull { it.id == id } ?: return "bad feature"
                 val enable = action == "enable"
-                val values = if (enable) {
-                    valuesToWrite(
-                        feature,
-                        ToolboxConfig.interpolation(),
-                        ToolboxConfig.refreshTarget(),
-                    )
-                } else {
-                    // v4.1.2: 关闭时 vivo 刷新率 key 写回原值，不删除
-                    offValuesFor(feature) { ToolboxConfig.originalValue(it) }
-                }
-                val outcome = runBlocking { OriginSettingsBridge.writeFeature(context, feature, values) }
-                if (outcome.ok) ToolboxConfig.setFeatureEnabled(feature, enable)
-                "$action ${feature.id} ok=${outcome.ok} channel=${outcome.channel} err=${outcome.error}"
+                "${feature.id}: " + ToolboxController.setFeatureAwait(context, feature, enable)
             }
-            "restore" -> {
-                val toOriginal = intent.getBooleanExtra("original", false)
-                var errors = 0
-                ToolboxFeature.entries.forEach { feature ->
-                    // v4.1.2: 与界面走同一套还原语义——vivo 刷新率 key 写回原值而不是删除
-                    val values = if (toOriginal) {
-                        originalValuesFor(feature) { ToolboxConfig.originalValue(it) }
-                    } else {
-                        offValuesFor(feature) { ToolboxConfig.originalValue(it) }
-                    }
-                    val outcome = runBlocking { OriginSettingsBridge.writeFeature(context, feature, values) }
-                    if (outcome.ok) ToolboxConfig.setFeatureEnabled(feature, false) else errors++
-                }
-                ToolboxGuardService.stop(context)
-                "restore original=$toOriginal errors=$errors"
-            }
+            "restore" -> ToolboxController.restoreAllAwait(context)
             "setinterp" -> {
-                val from = intent.getIntExtra("from", 30)
-                val to = intent.getIntExtra("to", 120)
-                ToolboxConfig.setInterpolation(
-                    com.a41probe.monitor.data.toolbox.InterpolationPreset(from, to),
-                )
-                val feature = ToolboxFeature.FRAME_INTERPOLATION
-                if (ToolboxConfig.featureEnabled(feature)) {
-                    val values = valuesToWrite(
-                        feature,
-                        FrameInterpolationValue(from, to),
-                        ToolboxConfig.refreshTarget(),
-                    )
-                    val outcome = runBlocking { OriginSettingsBridge.writeFeature(context, feature, values) }
-                    "setinterp ok=${outcome.ok}"
-                } else {
-                    "setinterp saved (feature off)"
-                }
+                val target = intent.getIntExtra("to", 120)
+                val preset = INTERPOLATION_PRESETS.firstOrNull { it.targetFps == target } ?: return "bad target"
+                ToolboxController.debugSetInterpolation(context, preset)
             }
-            "setrefresh" -> {
-                val hz = intent.getIntExtra("hz", 144)
-                ToolboxConfig.setRefreshTarget(hz)
-                "setrefresh saved"
+            "setrefresh" -> ToolboxController.debugSetRefresh(context, intent.getIntExtra("hz", 144))
+            "setsr" -> {
+                val level = SuperResolutionLevel.fromLevel(intent.getIntExtra("level", 1)) ?: return "bad level"
+                ToolboxController.debugSetSuperResolutionLevel(context, level)
             }
-            "guard" -> {
-                val on = intent.getBooleanExtra("on", false)
-                ToolboxConfig.setGuardEnabled(on)
-                if (on) ToolboxGuardService.start(context) else ToolboxGuardService.stop(context)
-                "guard=$on"
-            }
-            "directtest" -> {
-                val key = intent.getStringExtra("key") ?: "mio_direct_test"
-                val value = intent.getStringExtra("value") ?: "abc"
-                val cr = context.contentResolver
-                val r = try {
-                    Settings.System.putString(cr, key, value)
-                    "ok"
-                } catch (t: Throwable) {
-                    "ex:" + t.message
-                }
-                val read = runCatching { Settings.System.getString(cr, key) }.getOrNull()
-                "directtest key=$key put=$r read=$read"
-            }
-            "state" -> {
-                val sb = StringBuilder()
-                ToolboxFeature.entries.forEach { feature ->
-                    val values = OriginSettingsBridge.readValues(context, feature)
-                    sb.append(feature.id).append('=').append(values.values.joinToString("/")).append(';')
-                }
-                sb.toString()
+            "guard" -> ToolboxController.debugGuard(context, intent.getBooleanExtra("on", false))
+            "state" -> ToolboxController.debugState(context)
+            "reapply" -> {
+                ToolboxController.applyEnabledFeatures(context, notify = false)
+                "reapply done"
             }
             else -> "unknown action"
         }
     }
 
-    private fun featureOf(id: String?): ToolboxFeature? =
-        ToolboxFeature.entries.firstOrNull { it.id == id }
-
-    /** 等 Shizuku/Root 至少有一个可用（最多 3 秒），避免冷启动时误判成"写入失败"。 */
-    private fun awaitPrivilegedChannel() {
+    private suspend fun awaitPrivilegedChannel() {
         val deadline = System.currentTimeMillis() + 3_000L
         while (System.currentTimeMillis() < deadline) {
+            if (!ShizukuBridge.authorized) ShizukuBridge.refresh()
             if (ShizukuBridge.authorized || RootBridge.available) return
-            ShizukuBridge.refresh()
-            if (ShizukuBridge.authorized) return
             Thread.sleep(200L)
         }
     }

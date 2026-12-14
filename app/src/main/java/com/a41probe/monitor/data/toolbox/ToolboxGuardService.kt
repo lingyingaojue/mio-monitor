@@ -104,6 +104,7 @@ class ToolboxGuardService : Service() {
                 val uri = when (key.namespace) {
                     ToolboxNamespace.GLOBAL -> Settings.Global.getUriFor(key.name)
                     ToolboxNamespace.SYSTEM -> Settings.System.getUriFor(key.name)
+                    ToolboxNamespace.SECURE -> Settings.Secure.getUriFor(key.name)
                 }
                 runCatching { contentResolver.registerContentObserver(uri, false, changeObserver) }
             }

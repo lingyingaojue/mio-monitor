@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -55,6 +54,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,12 +81,14 @@ import ui.feice.mochi.basic.MochiAlign
 /** 底部导航项：图标 + 文案（BiliPai 底部 dock 的 5 项结构） */
 data class MioTabItem(val label: String, val icon: ImageVector)
 
-/**
- * 顶栏齿轮的横向偏移（v4.1.3-r8）：
- * 徽章簇起点固定在左侧、末端的 Row end padding 只有 10dp，但齿轮实际离右沿约 53dp；
- * 用 offset 把它右移 41dp，让可见圆盘右缘落在距屏幕右沿约 12dp，且不影响徽章簇与标题的布局。
- */
-private val GearOffsetX = 41.dp
+/** 仪器测试用来定位顶栏根布局的语义标记。 */
+internal const val MioTopBarRootTag = "mio-top-bar"
+
+/** 仪器测试用来定位设置按钮的语义标记。 */
+internal const val MioTopBarSettingsTag = "mio-top-bar-settings"
+
+/** 仪器测试用来定位尾端徽章组的语义标记。 */
+internal const val MioTopBarBadgesTag = "mio-top-bar-badges"
 
 /**
  * 主 tab 顶栏（v3.1 真玻璃）：
@@ -163,27 +165,37 @@ fun MioTopBar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = statusTop, start = 16.dp, end = 10.dp),
+                .testTag(MioTopBarRootTag)
+                .padding(top = statusTop, start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "Mio 澪",
-                color = Ink.tx,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.2.sp,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                model,
-                color = Ink.tx3,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
-            )
-            Spacer(Modifier.weight(1f))
+            // 身份区吃掉所有弹性空间；机车型号最多占满这里，放不下时省略，
+            // 不再用未填满的 weight 或事后 offset 影响尾端操作的位置。
             Row(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Mio 澪",
+                    color = Ink.tx,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.2.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    model,
+                    color = Ink.tx3,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            Row(
+                modifier = Modifier.testTag(MioTopBarBadgesTag),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -244,13 +256,13 @@ fun MioTopBar(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            // v4.1.3：齿轮换成 mochi 图标按钮（mochi 主题只包这一小块，玻璃顶栏不动）
-            // v4.1.3-r8：齿轮右移，使可见圆盘右缘距屏幕右沿约 12dp（用户要求，徽章簇/标题/机型不动）
+            // 齿轮与徽章组成尾端操作区，由 Row 的正常布局流锚定在结束侧 12dp；
+            // 不同屏宽只改变身份区的空白，不再依赖针对某台设备标定的位移。
             MioMochiScope {
                 MioMochiIconButton(
                     onClick = onSettingsClick,
                     contentDescription = "设置",
-                    modifier = Modifier.offset(x = GearOffsetX),
+                    modifier = Modifier.testTag(MioTopBarSettingsTag),
                     icon = Icons.Rounded.Settings,
                     tint = Ink.tx2,
                 )

@@ -3,6 +3,7 @@ package com.a41probe.monitor
 import android.app.Application
 import com.a41probe.monitor.data.RootBridge
 import com.a41probe.monitor.data.toolbox.ToolboxConfig
+import com.a41probe.monitor.data.toolbox.ToolboxController
 import com.a41probe.monitor.ui.components.BottomBarStyleConfig
 import com.a41probe.monitor.ui.components.GlassConfig
 import com.a41probe.monitor.ui.components.GlassTransparencyConfig
@@ -31,6 +32,8 @@ class MioApp : Application() {
         InterfaceTextureConfig.normalize(this)
         // v3.5: OriginOS 调校配置（默认全关）
         ToolboxConfig.init(this)
+        // 进程冷启动就恢复未完成事务并按“已确认的用户意图”补偿；不依赖先打开调教页。
+        ToolboxController.onAppForeground(this)
         // v0.28.8: 触感反馈是否可用（读系统总开关），同样在早期确定
         MioHaptics.init(this)
         // v1.1: 配色主题（同样在最早期加载，首帧即生效）

@@ -42,13 +42,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.a41probe.monitor.data.ShizukuBridge
-import com.a41probe.monitor.data.toolbox.INTERPOLATION_PRESETS
 import com.a41probe.monitor.data.toolbox.OriginSettingsBridge
 import com.a41probe.monitor.data.toolbox.ToolboxConfig
 import com.a41probe.monitor.data.toolbox.ToolboxController
 import com.a41probe.monitor.data.toolbox.ToolboxFeature
-import com.a41probe.monitor.data.toolbox.ToolboxFeatureState
-import com.a41probe.monitor.data.toolbox.isMonsterPlusSupported
+import com.a41probe.monitor.data.toolbox.ToolboxFeaturePhase
+import com.a41probe.monitor.data.toolbox.SUPER_RESOLUTION_LEVELS
 import com.a41probe.monitor.ui.components.MioCard
 import com.a41probe.monitor.ui.components.MioInfoRow
 import com.a41probe.monitor.ui.components.MioPageScaffold
@@ -79,7 +78,6 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
     var showAck by remember { mutableStateOf(false) }
     var pendingToggle by remember { mutableStateOf<ToolboxFeature?>(null) }
     var showRestoreDialog by remember { mutableStateOf(false) }
-    var restoreToOriginal by remember { mutableStateOf(false) }
     // 取消"开启"确认时重建开关，消除 Miuix 液态开关先动画、后回滚导致的视觉残留
     var switchResetTick by remember { mutableIntStateOf(0) }
 
@@ -120,10 +118,6 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
     }
 
     val supported = state.supported
-    val writable = supported && state.channel.available
-    // system 命名空间的写入无法用 App 的 ADB 直写权限完成，必须走 Shizuku / Root。
-    val systemWritable = state.channel.root || state.channel.shizuku
-
     MioPageScaffold {
         val chrome = LocalMioChromeInsets.current
         ScrollAware(listState) {
@@ -175,20 +169,19 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
                             modifier = rowInset,
                         )
                         MioInfoRow(
-                            "系统刷新率",
-                            if (state.channel.root || state.channel.shizuku) {
-                                "vivo_screen_refresh_rate_mode 可写"
-                            } else {
-                                "只读"
-                            },
+                            "高刷模式",
+                            state.features.firstOrNull { it.feature == ToolboxFeature.REFRESH_LOCK }?.rawLine ?: "读取中",
                             modifier = rowInset,
                         )
                         if (!state.channel.shizuku) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
                                 Text(
-                                    "触控拉满可走 ADB 授权直写；插帧 / 高刷锁定 / 视觉增强属 system 设置，" +
-                                        "Android 17 上 App 直写会被系统拒绝，需要授权 Shizuku 或 Root。" +
-                                        "OriginOS 7 上刷新率只认 vivo 自己的 key，Monster+ 用 Shizuku 也能写入（是否切调度由系统决定）。",
+                                    "高刷锁定通过 vivo RMS 直接投票，不需要 Root。" +
+                                        "触控、插帧、视效与 Monster+ 是 GameCube/GameWatch 的游戏场景参数，" +
+                                        "高刷模式写入 vivo_screen_refresh_rate_mode 并按实际显示采样，" +
+                                        "系统未采用会回滚；它属于高刷优先，不保证始终固定最高档。" +
+                                        "其它设置需要已授权的 Shizuku 或 Root 写入 system/secure；" +
+                                        "参数能被写入并保持，不等于每个游戏或固件都会采用。",
                                     color = Ink.tx2, fontSize = 12.sp, lineHeight = 17.sp,
                                 )
                                 Spacer(Modifier.height(6.dp))
@@ -237,9 +230,8 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
                         FeatureGroup(
                             state = state,
                             feature = feature,
-                            enabled = writable && !state.busy &&
-                                (feature == ToolboxFeature.TOUCH_BOOST || systemWritable) &&
-                                (feature != ToolboxFeature.MONSTER_PLUS || isMonsterPlusSupported()),
+                            enabled = supported && !state.busy &&
+                                state.features.firstOrNull { it.feature == feature }?.supported == true,
                             onToggle = { on ->
                                 if (on) pendingToggle = feature
                                 else ToolboxController.setFeature(ctx, feature, false)
@@ -277,29 +269,17 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
                     MioPreferenceGroup {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
                             ProbeButton(
-                                text = "全部恢复系统默认",
+                                text = "结束全部控制并恢复启用前状态",
                                 accent = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
-                                    restoreToOriginal = false
                                     showRestoreDialog = true
                                 },
                             )
-                            if (state.backupsExist) {
-                                Spacer(Modifier.height(8.dp))
-                                ProbeButton(
-                                    text = "恢复首次写入前的原始值",
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onClick = {
-                                        restoreToOriginal = true
-                                        showRestoreDialog = true
-                                    },
-                                )
-                            }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "卸载 App 前请先全部恢复默认，否则写入的 key 可能残留。" +
-                                    "恢复默认 = 删除对应 key，由系统回到自身策略。",
+                                "会先撤销全部用户意图，再释放 Mio 的 RMS 投票并逐键恢复启用前快照（原本不存在则删除）。" +
+                                    "旧版本遗留的已启用标记会按原始备份清理，不会被重新开启。",
                                 color = Ink.off, fontSize = 11.5.sp, lineHeight = 16.sp,
                             )
                         }
@@ -354,20 +334,17 @@ fun ToolboxScreen(onBack: () -> Unit = {}) {
 
     if (showRestoreDialog) {
         GlassDialog(
-            title = if (restoreToOriginal) "恢复原始值？" else "恢复系统默认？",
+            title = "结束全部控制并恢复？",
             confirmText = "确认恢复",
             onConfirm = {
                 showRestoreDialog = false
-                ToolboxController.restoreAll(ctx, toOriginal = restoreToOriginal)
+                ToolboxController.restoreAll(ctx)
             },
             onDismiss = { showRestoreDialog = false },
         ) {
             Text(
-                if (restoreToOriginal) {
-                    "会把四项设置恢复到本工具第一次写入前的值（有备份的恢复原值，没有备份的删除）。"
-                } else {
-                    "会删除四项功能写入的所有 key，让系统回到自身默认策略；已开启的守护会同步关闭。"
-                },
+                "会撤销所有功能的控制意图，释放高刷 RMS 投票，并把仍由 Mio 修改的设置恢复到各自启用前状态。" +
+                    "部分项目若暂时无写入权限会保留待恢复标记，可稍后再次执行。",
                 color = Ink.tx2, fontSize = 13.sp, lineHeight = 20.sp,
             )
         }
@@ -385,26 +362,29 @@ private fun FeatureGroup(
     val ui = state.features.firstOrNull { it.feature == feature }
     // v4.1.3：刷新率目标的选择列表就地写回，需要 Context
     val ctx = LocalContext.current
-    val observedText = ui?.observedHz?.let { "%.0f".format(it) }
-    val statusText = when {
-        // v4.1.2: 写进去了但系统没照做，要如实说，不能再报「已生效」
-        ui?.notApplied == true ->
-            "已写入，但系统仍停在 ${observedText ?: "原值"} Hz（被系统策略接管）"
-        ui?.state == ToolboxFeatureState.ON && feature == ToolboxFeature.REFRESH_LOCK && observedText != null ->
-            "已生效（当前 $observedText Hz）"
-        ui?.state == ToolboxFeatureState.ON -> "已生效"
-        ui?.state == ToolboxFeatureState.OFF -> "未开启"
-        ui?.state == ToolboxFeatureState.ABSENT -> "未写入"
-        else -> "读取中"
+    val statusText = when (ui?.phase) {
+        ToolboxFeaturePhase.APPLYING -> "处理中…"
+        ToolboxFeaturePhase.APPLIED ->
+            if (feature == ToolboxFeature.REFRESH_LOCK) "高刷模式已设置；当前渲染率见上方实测"
+            else "参数已写入并保持"
+        ToolboxFeaturePhase.DRIFTED ->
+            if (feature == ToolboxFeature.REFRESH_LOCK) "已请求开启，但系统模式值已被改回"
+            else "已请求，但系统当前值不匹配（可能被固件重置）"
+        ToolboxFeaturePhase.RESIDUAL -> "未请求控制，但检测到目标值仍在（残留）"
+        ToolboxFeaturePhase.UNSUPPORTED -> ui?.supportReason ?: "此固件不支持"
+        ToolboxFeaturePhase.OFF -> "未开启"
+        null -> "读取中"
     }
     MioPreferenceGroup {
         // 取消确认后重建开关，避免液态开关停留在"开"的视觉状态
         key(resetTick) {
             MioSwitchRow(
                 title = feature.title,
-                checked = ui?.on == true,
+                // 开关表达“用户是否仍要求 App 控制”，不是被系统改来改去的实际值。
+                checked = ui?.desired == true,
                 enabled = enabled && ui?.busy != true,
-                subtitle = "${feature.summary}\n${ui?.rawLine ?: ""} · $statusText",
+                subtitle = "${feature.summary}\n${ui?.rawLine ?: ""} · $statusText" +
+                    (ui?.supportReason?.takeIf { ui.phase == ToolboxFeaturePhase.UNSUPPORTED }?.let { "\n$it" } ?: ""),
                 onCheckedChange = { onToggle(it) },
             )
         }
@@ -413,17 +393,30 @@ private fun FeatureGroup(
                 // v4.1.3：插帧预设改成 mochi 选择列表（开关本身不动）
                 MioMochiPickerRow(
                     title = "插帧预设",
-                    options = INTERPOLATION_PRESETS.map { it.label },
-                    selectedIndex = INTERPOLATION_PRESETS.indexOfFirst {
+                    options = state.interpolationPresets.map { it.label },
+                    selectedIndex = state.interpolationPresets.indexOfFirst {
                         it.fromFps == state.interpolation.fromFps &&
-                            it.toFps == state.interpolation.toFps
+                            it.targetFps == state.interpolation.targetFps
                     }.coerceAtLeast(0),
                     onSelect = { idx ->
-                        INTERPOLATION_PRESETS.getOrNull(idx)?.let { preset ->
+                        state.interpolationPresets.getOrNull(idx)?.let { preset ->
                             ToolboxController.setInterpolation(ctx, preset)
                         }
                     },
-                    subtitle = "目标帧率不是越高越好：要与屏幕刷新率匹配",
+                    subtitle = "使用 GameCube 成组配置（45→90 / 60→120 / 48→144）；切换会整组重写并保留原档位失败回滚",
+                )
+            }
+            ToolboxFeature.SUPER_RESOLUTION -> {
+                MioMochiPickerRow(
+                    title = "超分档位",
+                    options = SUPER_RESOLUTION_LEVELS.map { it.label },
+                    selectedIndex = SUPER_RESOLUTION_LEVELS.indexOf(state.superResolutionLevel).coerceAtLeast(0),
+                    onSelect = { idx ->
+                        SUPER_RESOLUTION_LEVELS.getOrNull(idx)?.let { level ->
+                            ToolboxController.setSuperResolutionLevel(ctx, level)
+                        }
+                    },
+                    subtitle = "高清=1:0，极致=2:0；与插帧同时开启时超分档位优先，关闭超分后插帧保留它的 2: 配套值",
                 )
             }
             ToolboxFeature.REFRESH_LOCK -> {
@@ -439,7 +432,7 @@ private fun FeatureGroup(
                             ToolboxController.setRefreshTarget(ctx, hz)
                         }
                     },
-                    subtitle = "vivo 走 vivo_screen_refresh_rate_mode；其它机型写 min/peak_refresh_rate",
+                    subtitle = "通过 vivo 屏幕刷新率模式提高刷新率；写入后按实际显示采样，未采用会自动回滚，关闭恢复原值",
                 )
             }
             else -> Unit
@@ -479,4 +472,3 @@ private fun GlassDialog(
         },
     )
 }
-

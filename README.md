@@ -18,7 +18,7 @@ Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 <a href="docs/screenshots/v415/09-topbar-permission.jpg">
-    <img src="docs/screenshots/v415/09-topbar-permission.jpg" width="300" alt="Mio 澪 仪表盘与权限面板" />
+    <img src="docs/screenshots/v415/09-topbar-permission.jpg" width="300" alt="Mio 澪 仪表盘与权限面板（v4.1.5 图库）" />
 </a>
 
 <sub>真机截图 · 未作修饰</sub>
@@ -34,18 +34,21 @@ Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku
 
 [![Download latest](https://img.shields.io/badge/下载最新版-GitHub%20Releases-4C8BF5?style=for-the-badge&logo=github)](https://github.com/lingyingaojue/mio-monitor/releases/latest)
 
-- 最新版本：**v4.1.5**（versionCode 475）
-- APK：`Mio-4.1.5-debug.apk`
+- 最新版本：**v4.2.0**（versionCode 476）
+- APK：`Mio-4.2.0-debug.apk`
 - 系统要求：Android 8.0（API 26）及以上
 - **安装前请卸载官方 Mio 或其他签名的 Mio**：本包与官方版同为 `com.a41probe.monitor`，但不使用官方签名，覆盖安装会签名冲突；卸载会清除应用数据。
 
 > [!WARNING]
 > Release 中的 APK 为 **debug 签名测试构建**，适合尝鲜和自用，不建议作为长期正式签名版本分发。
 
-## 本次更新（v4.1.5）
+## 本次更新（v4.2.0）
 
-- 设置 → 关于 新增「开源许可」页：本应用 GPL-3.0、上游 MIT、第三方组件、素材说明、完整许可文本位置。
-- 其余内容与 v4.1.4 相同；自 v3.15.0 以来的界面控件、OriginOS 调校、新系统数据读取更新见 [v4.1.4 说明](docs/releases/v4.1.4.md)。
+- **OriginOS 调校重做**：意图/实际分离、串行事务、启用前快照、失败回滚、旧版无损迁移；关闭不再被守护写回。
+- **游戏超分**：新增高清 `1:0` / 极致 `2:0`，与插帧共享键安全共存；触控、插帧、视效、Monster+ 改用真实成组控制面。
+- **高刷模式**：经 vivo 刷新率设置控制并按实际显示采样，失败自动回滚；iQOO Neo10 Pro+ 实测 60↔120Hz，144Hz 受固件调度限制，不宣称硬锁。
+- **顶栏修复**：设置按钮改用约束布局，修复不同设备宽度/密度下偏位；120 个 JVM 测试与 Compose 布局回归。
+- 详细兼容性、限制与安装说明见 **[v4.2.0 发布说明](docs/releases/v4.2.0.md)**。
 
 ## 功能
 
@@ -57,16 +60,27 @@ Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku
 - **局域网双模式**：一台设备作为被监控端通过 mDNS 广播，另一台自动发现并查看实时曲线；不经过外部服务器。
 - **数据导出**：CSV 分 META / RAW / RENDERED 三段，保留内核原始单位与来源路径。
 - **外观**：BiliPai / Miuix 液态玻璃界面，三种主题与独立角色 / 配色设置，支持关闭玻璃效果。
+- **OriginOS 实验调校**：高刷模式、游戏触控增强、强开插帧、游戏超分、游戏视效增强、Monster+；详见下文。
 
-## 实测环境
+## iQOO Neo10 Pro+ 适配说明
 
 - 机型：**iQOO Neo10 Pro+**（型号 V2463A）
 - 系统：Android 17 / OriginOS 7（Funtouch OS 17.0）· PD2463E_A_17.2.10.3.W10
 - 提权：Shizuku 授权，无 Root
 
-上面的数据都在该机型上逐项核对；其它机型未逐项验证，读数以系统实际回报为准，读不到的项显示「–」。
+本分支针对 **iQOO Neo10 Pro+ / V2463A** 做了专项适配与真机验证，但适配不等于所有功能都可用：
+
+- 已验证：监控读数、高刷模式 60↔120Hz（关闭恢复且守护不复活）、游戏触控增强、游戏视效增强、插帧 60→120 成组写入/关闭、Monster+ 四键启停恢复。
+- 游戏超分：高清/极致键值、改档、与插帧共存及恢复已验；实际画面提升需在支持该能力的游戏内确认。
+- 本机限制：RMS 投票不被固件采纳；AOSP 首选项只记偏好；高刷 144Hz 未达到目标会自动回滚；插帧 144 档被固件回退。参数已保持不等于每个游戏都有肉眼效果。
+
+**其它 vivo/iQOO 机型、不同 ROM/系统版本需自行验证或自行适配，不要直接套用本机结论。** 你可以把自己的手机和 AI 编码助手一起用起来：让 AI 先读 [AI 适配指南](docs/AI适配指南.md)，该文档包含代码地图、键/命名空间、事务与迁移要求、真机探测/回滚步骤和验收报告模板。可这样告诉它：
+
+> 阅读 Mio 仓库的 docs/AI适配指南.md，为我的（型号/固件版本）只读探测并备份，再逐项验证和适配 OriginOS 调校；只保留实际可写入、可保持、可关闭恢复的功能，最后还原设备并报告证据。
 
 ## 截图
+
+> 图库说明：下列仍为 v4.1.5 的既有真机图库；本次发布环境中手机断开连接，未用旧图冒充 v4.2.0 的新调校界面截图。v4.2.0 的新高刷模式、游戏超分与调校页界面请在安装后查看；更新后的真实截图将在设备重新连接后补充。
 
 | 设置 · 外观 | 明暗模式 |
 |:---:|:---:|
@@ -96,12 +110,12 @@ Mio v2.0 的个人改造版 · BiliPai / Miuix 液态玻璃 UI · Root / Shizuku
 
 ## OriginOS 实验功能（默认关闭）
 
-v3.5 起提供 OriginOS 调校白名单，所有开关默认关闭、首次进入需确认风险：
+所有开关默认关闭、首次进入需确认风险。开关代表“仍要求 Mio 控制”，实际值另行显示：
 
-- 触控拉满、强开全局插帧、全局高刷锁定、全局视效增强；
-- v3.15 新增 **Monster+（Root 专用）**：通过 Root 写入 `Settings.System.game_plus_mode_key`，写入后回读校验；
-- 所有写入前备份原值，可一键恢复默认 / 原始值；ADB 直写、Shizuku 不会冒充 Root 写 Monster+；
-- 系统设置写入有风险，详见 [开发文档 §7.17 / §7.18](docs/开发文档.md)。
+- **高刷模式**：vivo 屏幕刷新率设置 + 实际显示采样；未采用即回滚，可能随省电/温控自适应。
+- **游戏触控增强 / 强开插帧 / 游戏超分 / 游戏视效增强 / Monster+**：写入 GameCube、GameWatch、PEM 等厂商在游戏场景读取的固定参数；游戏内实际效果取决于固件和硬件。
+- 启用前保存完整快照（含原本不存在/派生键），改档或关闭失败回滚；关闭先撤销意图再恢复原值/交还共享层，可重复重试。旧版调校只迁移清理，不自动重开。
+- 系统参数写入有风险；适配与故障排查见 [AI 适配指南](docs/AI适配指南.md) 和 [v4.2.0 发布说明](docs/releases/v4.2.0.md)。
 
 ## 安装
 
@@ -137,6 +151,8 @@ powershell -ExecutionPolicy Bypass -File tools/verify-upstream-source.ps1
 ## 文档
 
 - [更新日志](CHANGELOG.md)
+- [v4.2.0 发布说明与 iQOO Neo10 Pro+ 适配范围](docs/releases/v4.2.0.md)
+- [给其它 AI 的适配指南](docs/AI适配指南.md)
 - [开发文档](docs/开发文档.md)
 - [第三方组件与许可说明](THIRD_PARTY_NOTICES.md)
 - [源码基线说明](docs/UPSTREAM_SOURCE.md)
@@ -149,6 +165,8 @@ powershell -ExecutionPolicy Bypass -File tools/verify-upstream-source.ps1
 - [PrismalAGSL](https://github.com/styropyr0/PrismalAGSL)：卡片液态玻璃材质；
 - [Haze](https://github.com/chrisbanes/haze)：低版本玻璃降级路径；
 - [Shizuku](https://github.com/RikkaApps/Shizuku)：无 Root 提权通道。
+- [vivo-HighRefresh-NoRoot](https://github.com/AndroPlus-org/vivo-HighRefresh-NoRoot)：公开的 vivo RMS 协议参考（MIT）；
+- [Origin Tweaks](https://github.com/Teemo4621/origin-tweaks)：GameCube/GameWatch 厂商键值事实参考（独立实现，不分发其代码）。
 
 ## 许可
 

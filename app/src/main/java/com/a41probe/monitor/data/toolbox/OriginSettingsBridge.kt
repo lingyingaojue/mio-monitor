@@ -9,11 +9,10 @@ import com.a41probe.monitor.data.ShizukuBridge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** 写入通道（按优先级）。 */
 enum class ToolboxWriteChannel(val label: String) {
-    DIRECT("ADB 授权直写"),
-    ROOT("Root"),
-    SHIZUKU("Shizuku"),
+    DIRECT("已授权直写（global / secure）"),
+    ROOT("Root（shell）"),
+    SHIZUKU("Shizuku（shell）"),
     NONE("无写入权限"),
 }
 
@@ -23,48 +22,53 @@ data class ToolboxChannelStatus(
     val shizuku: Boolean,
 ) {
     val preferred: ToolboxWriteChannel = when {
-        direct -> ToolboxWriteChannel.DIRECT
         root -> ToolboxWriteChannel.ROOT
         shizuku -> ToolboxWriteChannel.SHIZUKU
+        direct -> ToolboxWriteChannel.DIRECT
         else -> ToolboxWriteChannel.NONE
     }
+    val shell: ToolboxWriteChannel?
+        get() = when {
+            root -> ToolboxWriteChannel.ROOT
+            shizuku -> ToolboxWriteChannel.SHIZUKU
+            else -> null
+        }
+    val available: Boolean get() = direct || root || shizuku
 
-    val available: Boolean get() = preferred != ToolboxWriteChannel.NONE
+    fun canWrite(namespace: ToolboxNamespace): Boolean = when (namespace) {
+        ToolboxNamespace.SYSTEM -> shell != null
+        ToolboxNamespace.GLOBAL, ToolboxNamespace.SECURE -> direct || shell != null
+    }
 }
 
-data class WriteOutcome(
+data class SettingsTransportResult(
     val ok: Boolean,
-    val channel: ToolboxWriteChannel,
     val error: String? = null,
-    /** v4.1.2: 写完后实测的系统状态（刷新率锁定时为 Display.refreshRate）。 */
-    val observedHz: Float? = null,
+    val usedDirect: Boolean = false,
+    val usedShell: Boolean = false,
 )
 
 /**
- * 系统设置读写桥（v3.5）。
- *
- * 读取：Settings API（免权限）→ Root/Shizuku `settings get` 兜底。
- * 写入：ADB 授权直写 > Root > Shizuku shell（`settings delete` + `content insert`）。
- * 所有写入后都回读校验；vivo 的 `settings put` 静默丢弃问题由此暴露。
+ * 读写 Settings 的底层适配器。不判断功能是否有效，只保证“整组值确实写进 Settings 并被原样回读”。
+ * 业务事务、回滚和意图状态全部由 ToolboxController 的统一串行执行器负责。
  */
 object OriginSettingsBridge {
-
+    private const val SHELL_TIMEOUT_MS = 12_000L
     private val writeMutex = Mutex()
 
     fun channelStatus(ctx: Context): ToolboxChannelStatus {
-        // v4.1.2: 冷启动（进程被系统杀掉/开机后）授权状态还是 false，
-        // 不主动探测就会出现"第一次点开关必失败、守护空转"——这里补一次 ping。
         if (!ShizukuBridge.authorized) ShizukuBridge.refresh()
         val direct = ctx.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
             PackageManager.PERMISSION_GRANTED
-        return ToolboxChannelStatus(
-            direct = direct,
-            root = RootBridge.available,
-            shizuku = ShizukuBridge.authorized,
-        )
+        return ToolboxChannelStatus(direct = direct, root = RootBridge.available, shizuku = ShizukuBridge.authorized)
     }
 
-    /** 免权限读取；失败/为空时用特权通道兜底。 */
+    fun canHandle(ctx: Context, spec: ToolboxFeatureSpec): Boolean {
+        if (spec.mechanism == ToolboxMechanism.RMS_VOTE) return VivoRmsClient.activeRate() != null
+        val status = channelStatus(ctx)
+        return spec.keys.all { status.canWrite(it.namespace) }
+    }
+
     fun read(ctx: Context, key: ToolboxKey): String? {
         val direct = readDirect(ctx, key)
         if (direct != null) return direct
@@ -75,6 +79,7 @@ object OriginSettingsBridge {
         when (key.namespace) {
             ToolboxNamespace.GLOBAL -> Settings.Global.getString(ctx.contentResolver, key.name)
             ToolboxNamespace.SYSTEM -> Settings.System.getString(ctx.contentResolver, key.name)
+            ToolboxNamespace.SECURE -> Settings.Secure.getString(ctx.contentResolver, key.name)
         }
     } catch (_: Throwable) {
         null
@@ -83,172 +88,107 @@ object OriginSettingsBridge {
     private fun readPrivileged(key: ToolboxKey): String? {
         val cmd = "settings get ${key.namespace.ns} ${key.name}"
         val out = when {
-            RootBridge.available -> RootBridge.exec(cmd)
-            ShizukuBridge.authorized -> ShizukuBridge.exec(cmd)
+            RootBridge.available -> RootBridge.exec("$cmd 2>/dev/null", timeoutMs = 3_000L)
+            ShizukuBridge.authorized -> ShizukuBridge.exec("$cmd 2>/dev/null", timeoutMs = 3_000L)
             else -> null
         }
         return parseSettingsGet(out)
     }
 
-    /** 当前功能状态值（按 feature 的所有 key 读一遍，key 为 namespace.key）。 */
+    fun readValues(ctx: Context, keys: List<ToolboxKey>): Map<String, String?> =
+        keys.associate { readKeyId(it) to read(ctx, it) }
+
     fun readValues(ctx: Context, feature: ToolboxFeature): Map<String, String?> =
-        keysOf(feature).associate { readKeyId(it) to read(ctx, it) }
+        readValues(ctx, keysOf(feature))
 
-    /**
-     * 写入功能。
-     * @param values keys → 目标值；为 null 表示删除该 key。
-     * @return 写入结果（已回读校验）。
-     */
-    suspend fun writeFeature(
+    /** 写入一组目标值；null 表示删除。逐键回读，调用方再决定提交或回滚。 */
+    suspend fun writeValues(
         ctx: Context,
-        feature: ToolboxFeature,
-        values: Map<ToolboxKey, String?>,
-    ): WriteOutcome = writeMutex.withLock {
-        val status = channelStatus(ctx)
-        val candidates = candidateChannels(feature, status)
-        if (candidates.isEmpty()) {
-            return@withLock WriteOutcome(
-                false,
-                ToolboxWriteChannel.NONE,
-                if (feature.rootPreferred) {
-                    "Monster+ 需要 Root 或 Shizuku（当前两者都不可用）"
+        targets: Map<ToolboxKey, String?>,
+        status: ToolboxChannelStatus = channelStatus(ctx),
+    ): SettingsTransportResult = writeMutex.withLock {
+        if (targets.isEmpty()) return@withLock SettingsTransportResult(true)
+        val pending = LinkedHashMap<ToolboxKey, String?>()
+        var directUsed = false
+        var shellUsed = false
+
+        // 1) global/secure 优先走已授权的 App 直写；system 永远不能走这里。
+        targets.forEach { (key, value) ->
+            if (key.namespace != ToolboxNamespace.SYSTEM && status.direct) {
+                val put = try {
+                    when (key.namespace) {
+                        ToolboxNamespace.GLOBAL -> Settings.Global.putString(ctx.contentResolver, key.name, value)
+                        ToolboxNamespace.SECURE -> Settings.Secure.putString(ctx.contentResolver, key.name, value)
+                        ToolboxNamespace.SYSTEM -> false
+                    }
+                } catch (_: Throwable) {
+                    false
+                }
+                if (put) {
+                    directUsed = true
+                    if (read(ctx, key) != value) pending[key] = value
                 } else {
-                    "需要 Shizuku / Root（system 类设置无法用 App 的 ADB 直写）"
-                },
+                    pending[key] = value
+                }
+            } else {
+                pending[key] = value
+            }
+        }
+        if (pending.isEmpty()) return@withLock SettingsTransportResult(true, usedDirect = directUsed)
+
+        // 2) 其余（或直写未生效的）整组交给 shell 辅助器；system 只有 shell 能写。
+        val shell = status.shell
+            ?: return@withLock SettingsTransportResult(
+                false,
+                if (status.direct) "直写未生效，且 system 类参数需要 Root 或 Shizuku" else "需要 Root 或 Shizuku",
+                directUsed,
             )
+        if (!writeShell(ctx, shell, pending)) {
+            return@withLock SettingsTransportResult(false, "特权写入命令失败或超时（$shell）", directUsed)
         }
-        val channel = candidates.first()
-        // 写前备份原始值（仅第一次）
-        values.keys.forEach { key ->
-            if (!ToolboxConfig.hasBackup(key)) {
-                ToolboxConfig.backupOriginal(key, read(ctx, key))
-            }
-        }
-        // 按可用通道依次尝试；vivo 的直写在 system 命名空间可能只删不写，
-        // 因此必须回读校验，失败自动降级到 Root/Shizuku shell 通道。
-        // Monster+（rootPreferred）优先 Root，没有 Root 时退到 Shizuku：
-        // OriginOS 7 实测 shell 身份也能写进 game_plus_mode_key。
-        var lastError: String? = null
-        var lastChannel = channel
-        for (candidate in candidates) {
-            lastChannel = candidate
-            val ok = when (candidate) {
-                ToolboxWriteChannel.DIRECT -> writeDirect(ctx, values)
-                ToolboxWriteChannel.ROOT, ToolboxWriteChannel.SHIZUKU ->
-                    writeShell(ctx, candidate, values)
-                ToolboxWriteChannel.NONE -> false
-            }
-            if (!ok) {
-                lastError = "写入命令执行失败（无权限或超时）"
-                continue
-            }
-            val mismatch = values.entries.firstOrNull { (key, expected) ->
-                val actual = read(ctx, key)
-                if (expected == null) actual != null else actual != expected
-            }
-            if (mismatch == null) {
-                // v4.1.2: 刷新率锁定写完要实测系统到底有没有切过去，避免「写了却说生效」
-                val observed = if (feature == ToolboxFeature.REFRESH_LOCK) sampleRefreshHz(ctx) else null
-                return@withLock WriteOutcome(true, candidate, observedHz = observed)
-            }
-            lastError = "写入未生效（系统可能拦截）：${mismatch.key.name}"
-        }
-        WriteOutcome(false, lastChannel, lastError ?: "写入失败")
+        shellUsed = true
+        val mismatch = pending.entries.firstOrNull { (key, expected) -> read(ctx, key) != expected }
+        SettingsTransportResult(
+            ok = mismatch == null,
+            error = mismatch?.let { "回读不一致：${readKeyId(it.key)}" },
+            usedDirect = directUsed,
+            usedShell = shellUsed,
+        )
     }
 
-    /**
-     * v4.1.2: 采样 1.2 秒取系统真实状态。
-     * 用 Display.mode.refreshRate（当前显示模式）而不是 refreshRate（自适应瞬时值）：
-     * 144Hz 模式下静止画面可能瞬时跑 120Hz，但「模式」确实已经是 144。
-     */
-    private fun sampleRefreshHz(ctx: Context): Float? = try {
-        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
-        var last: Float? = null
-        repeat(6) { i ->
-            val display = dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
-            last = display?.mode?.refreshRate ?: display?.refreshRate ?: last
-            if (i < 5) Thread.sleep(200L)
-        }
-        last
-    } catch (_: Throwable) {
-        null
+    private fun shellExec(channel: ToolboxWriteChannel, cmd: String): String? = when (channel) {
+        ToolboxWriteChannel.ROOT -> RootBridge.exec(cmd, timeoutMs = SHELL_TIMEOUT_MS)
+        ToolboxWriteChannel.SHIZUKU -> ShizukuBridge.exec(cmd, timeoutMs = SHELL_TIMEOUT_MS)
+        else -> null
     }
 
-    /** 写入通道候选；Monster+（rootPreferred）优先 Root、其次 Shizuku、最后直写。纯逻辑，供单测覆盖。 */
-    internal fun candidateChannels(
-        feature: ToolboxFeature,
-        status: ToolboxChannelStatus,
-    ): List<ToolboxWriteChannel> {
-        if (feature.rootPreferred) {
-            return buildList {
-                if (status.root) add(ToolboxWriteChannel.ROOT)
-                if (status.shizuku) add(ToolboxWriteChannel.SHIZUKU)
-                if (status.direct) add(ToolboxWriteChannel.DIRECT)
-            }.distinct()
+    private fun writeShell(ctx: Context, channel: ToolboxWriteChannel, targets: Map<ToolboxKey, String?>): Boolean {
+        val deletes = targets.filterValues { it == null }.keys
+        if (deletes.isNotEmpty()) {
+            val script = deletes.joinToString(" ; ") { deleteCommand(it) }
+            if (shellExec(channel, script) == null) return false
         }
-        return buildList {
-            add(ToolboxWriteChannel.DIRECT)
-            if (status.root) add(ToolboxWriteChannel.ROOT)
-            if (status.shizuku) add(ToolboxWriteChannel.SHIZUKU)
-        }.distinct()
-    }
-
-    private fun writeDirect(ctx: Context, values: Map<ToolboxKey, String?>): Boolean = try {
-        values.forEach { (key, value) ->
-            when (key.namespace) {
-                ToolboxNamespace.GLOBAL ->
-                    Settings.Global.putString(ctx.contentResolver, key.name, value)
-                ToolboxNamespace.SYSTEM ->
-                    Settings.System.putString(ctx.contentResolver, key.name, value)
-            }
-        }
-        true
-    } catch (_: Throwable) {
-        false
-    }
-
-    private fun writeShell(
-        ctx: Context,
-        channel: ToolboxWriteChannel,
-        values: Map<ToolboxKey, String?>,
-    ): Boolean {
-        val exec: (String) -> String? = when (channel) {
-            // v3.14: Root 写路径包含 app_process 冷启动，给 8s 超时（读路径仍 2.5s）
-            ToolboxWriteChannel.ROOT -> { cmd -> RootBridge.exec(cmd, timeoutMs = 8_000L) }
-            ToolboxWriteChannel.SHIZUKU -> { cmd -> ShizukuBridge.exec(cmd) }
-            else -> return false
-        }
-        // 1) 删除：`settings delete`（真机验证可用；app_process 只负责写）
-        val deletes = values.filterValues { it == null }.keys.map { deleteScript(it) }
-        if (deletes.isNotEmpty() && exec(deletes.joinToString(" ; ")) == null) return false
-        // 2) 写入：app_process 以 shell 身份直调 SettingsProvider，
-        //    可写入 content insert 不支持的含冒号值（插帧），同时绕开 vivo 的 settings put 丢弃。
         val apk = ctx.applicationInfo.sourceDir
-        val writes = values.filterValues { it != null }.entries
-            .groupBy { it.key.namespace }
-        for ((namespace, entries) in writes) {
+        val groups = targets.filterValues { it != null }.entries.groupBy { it.key.namespace }
+        for ((namespace, entries) in groups) {
             val cmd = buildString {
                 append("app_process -Djava.class.path=").append(apk)
                 append(" /system/bin com.a41probe.monitor.data.toolbox.ToolboxShellWriter ")
                 append(namespace.ns)
-                entries.forEach { (key, value) ->
-                    append(' ').append(key.name).append(' ').append(shellQuote(value!!))
-                }
+                entries.forEach { (key, value) -> append(' ').append(key.name).append(' ').append(shellQuote(value!!)) }
             }
-            if (exec(cmd) == null) return false
+            if (shellExec(channel, cmd) == null) return false
         }
         return true
     }
 
-    /** 调校值只含字母数字和 ._-: ，不需要引号；异常字符用单引号包裹。 */
     private fun shellQuote(value: String): String =
-        if (value.all { it.isLetterOrDigit() || it in "._:-" }) {
+        if (value.all { it.isLetterOrDigit() || it in "._:-," }) {
             value
         } else {
             "'" + value.replace("'", "'\\''") + "'"
         }
 
-    /** 供界面显示的 ADB 授权命令（复制到剪贴板用）。 */
     fun adbGrantCommand(pkg: String): String =
         "adb shell pm grant $pkg android.permission.WRITE_SECURE_SETTINGS"
 }
